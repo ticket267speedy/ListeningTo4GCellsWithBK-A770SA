@@ -1,0 +1,8 @@
+{"hora": "2026-12-08T18:32:31.430-05:00", "evento": "TX", "detalle": "AT+CNMP=?"}
+{"hora": "2026-12-08T18:32:31.435-05:00", "evento": "RX", "detalle": "+CNMP: (2,13,38)"}
+{"hora": "2026-12-08T18:32:31.436-05:00", "evento": "RX", "detalle": "OK"}
+{"hora": "2026-12-08T18:32:31.436-05:00", "evento": "TX", "detalle": "AT+CNMP?"}
+{"hora": "2026-12-08T18:32:31.438-05:00", "evento": "RX", "detalle": "+CNMP: 2"}
+{"hora": "2026-12-08T18:32:31.438-05:00", "evento": "RX", "detalle": "OK"}
+{"hora": "2026-12-08T18:32:31.438-05:00", "evento": "PREFERENCIA", "detalle": "Opciones del programa disponibles: auto, gsm, lte. CNMP actual: 2.", "modos_firmware": [2, 13, 38], "opciones": ["auto", "gsm", "lte"], "actual": 2}
+{"hora": "2026-12-08T18:32:31.448-05:00", "evento": "CIERRE", "detalle": "Puerto serie cerrado."}

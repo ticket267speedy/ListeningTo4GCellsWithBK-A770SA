@@ -1,0 +1,21 @@
+{
+  "time": "2026-12-08T18:35:24.452227-05:00",
+  "tests": 30,
+  "failures": 0,
+  "errors": 0,
+  "successful": true,
+  "physical_ports_opened": 0,
+  "compiled_files": [
+    "configurador.py",
+    "evidencia.py",
+    "inventario_usb.py",
+    "modem_brco.py",
+    "red_celular.py",
+    "sms_mock.py",
+    "telemetria_mock.py",
+    "terminal_at.py",
+    "test_configurador.py",
+    "test_sms_mock.py",
+    "test_telemetria_mock.py"
+  ]
+}

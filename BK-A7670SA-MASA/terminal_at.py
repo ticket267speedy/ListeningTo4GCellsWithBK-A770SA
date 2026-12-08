@@ -1,0 +1,114 @@
+"""Transacciones AT para el A7670. Una sola orden en vuelo en el puerto USB."""
+
+import re
+import time
+
+
+class FalloPrueba(Exception):
+    """La precondición de la siguiente operación no se ha confirmado."""
+
+
+class TerminalAT:
+    def __init__(self, puerto, emitir):
+        self.puerto = puerto
+        self.emitir = emitir
+        self.buffer = bytearray()
+        self.disponible = True
+        self.proteger_sesion_lte = False
+        self.total_enviadas = 0
+
+    def leer_linea(self, limite, *, admitir_prompt=False):
+        """Conserva fragmentos entre lecturas, incluso URC posteriores al OK."""
+        while time.monotonic() < limite:
+            # El indicador de entrada de SMS no termina en CR/LF.
+            if admitir_prompt and self.buffer.startswith(b">"):
+                del self.buffer[:1]
+                return ">"
+            separador = re.search(rb"[\r\n]", self.buffer)
+            if separador:
+                linea = self.buffer[:separador.start()].decode("ascii", errors="replace").strip()
+                del self.buffer[:separador.end()]
+                if linea:
+                    return linea
+                continue
+            if len(self.buffer) > 4096:
+                raise FalloPrueba("Línea AT sin terminador. Se cierra el puerto.")
+            cantidad = min(self.puerto.in_waiting or 1, 1024)
+            self.buffer.extend(self.puerto.read(cantidad))
+        return None
+
+    def comprobar_aviso_critico(self, linea):
+        if linea.startswith(("+CMT:", "+CBM:", "+CDS:")):
+            # La carga siguiente podría contener datos personales o una línea «OK».
+            self.emitir("URC", "Mensaje entrante, contenido omitido.")
+            raise FalloPrueba("Notificación de mensaje con carga no solicitada.")
+        if linea == "RDY" or "POWER DOWN" in linea:
+            self.emitir("URC", linea)
+            raise FalloPrueba("El módem anunció un cambio de alimentación.")
+
+    def orden(self, comando, patron=None, *, segundos=10, fin_urc=None):
+        """Devuelve las líneas que concuerdan con el patrón completo tras el OK.
+
+        Si la operación produce un resultado diferido (CPING), también espera su
+        URC final. Un fallo deja bloqueada esta instancia hasta cerrar el puerto.
+        """
+        if not self.disponible:
+            raise FalloPrueba("La sesión AT anterior quedó interrumpida. Puerto cerrado al salir.")
+        if not comando.isascii() or "\r" in comando or "\n" in comando:
+            raise ValueError("Se requiere una sola orden AT en ASCII.")
+        self.disponible = False
+        self.emitir("TX", comando)
+        envio = (comando + "\r\n").encode("ascii")
+        if self.puerto.write(envio) != len(envio):
+            raise FalloPrueba("Escritura serie incompleta.")
+        self.total_enviadas += 1
+        limite = time.monotonic() + segundos
+        datos = []
+        aceptada = False
+        resultado_recibido = fin_urc is None
+        while not (aceptada and resultado_recibido):
+            linea = self.leer_linea(limite)
+            if linea is None:
+                falta = "resultado diferido" if aceptada else "terminal de la orden"
+                raise FalloPrueba(f"{comando} agotó {segundos:g} s esperando el {falta}. Fin de la sesión.")
+            if linea == comando:
+                continue  # Eco local habilitado en ciertos firmwares.
+            self.comprobar_aviso_critico(linea)
+            if linea in {"ERROR", "NO CARRIER", "NO ANSWER", "BUSY", "ABORTED"} or linea.startswith(("+CME ERROR:", "+CMS ERROR:")):
+                self.emitir("RX", linea)
+                raise FalloPrueba(f"{comando} terminó en {linea}.")
+            if linea == "OK":
+                self.emitir("RX", linea)
+                aceptada = True
+            elif patron and re.fullmatch(patron, linea, flags=re.I):
+                datos.append(linea)
+                self.emitir("RX", linea)
+                if fin_urc and re.fullmatch(fin_urc, linea, flags=re.I):
+                    resultado_recibido = True
+            elif re.match(r"^\+(?:CE|CG)?REG:", linea):
+                self.emitir("URC", linea)
+                if self.proteger_sesion_lte and re.match(r"^\+CEREG:\s*(?![15](?:,|$))\d+", linea):
+                    raise FalloPrueba("El módem notificó pérdida de registro LTE durante la prueba.")
+            elif linea.startswith(("+CGEV:", "+PDP:")):
+                self.emitir("URC", linea)
+                if self.proteger_sesion_lte and re.search(r"DETACH|DEACT", linea, re.I):
+                    raise FalloPrueba(f"El módem notificó la desconexión de datos durante la prueba ({linea}).")
+            elif re.fullmatch(r"\+CPIN:\s*(?:READY|NOT READY|SIM PIN2?|SIM PUK2?)", linea):
+                self.emitir("URC", linea)
+                if self.proteger_sesion_lte and not linea.endswith(": READY"):
+                    raise FalloPrueba("La SIM dejó de estar lista durante la prueba.")
+            elif re.fullmatch(r"(?:\*ATREADY:\s*\d|APP RDY|SMS DONE|PB DONE|Call Ready|SMS Ready)", linea, re.I):
+                self.emitir("URC", linea)
+            else:
+                etiqueta = re.match(r"\+[A-Z][A-Z0-9]*:", linea)
+                self.emitir("URC", (etiqueta[0] if etiqueta else "Línea adicional") + " (contenido omitido)")
+        self.disponible = True
+        return datos
+
+    def dato(self, comando, patron, **opciones):
+        """Una consulta obligatoria necesita exactamente un dato identificable y OK."""
+        filas = self.orden(comando, patron, **opciones)
+        if len(filas) != 1:
+            self.disponible = False
+            raise FalloPrueba(f"{comando} produjo {len(filas)} respuestas de datos reconocibles. Se esperaba una.")
+        return filas[0]

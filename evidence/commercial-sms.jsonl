@@ -1,0 +1,11 @@
+{"hora": "2026-12-08T18:21:09.933-05:00", "evento": "RADIO", "detalle": "LTE / Online. Operador: 71606.", "sistema": "LTE", "modo": "Online", "rssi_csq": "31", "ber": "99", "operador": "71606"}
+{"hora": "2026-12-08T18:21:10.006-05:00", "evento": "TX", "detalle": "AT+CMGS=\"[destino omitido]\""}
+{"hora": "2026-12-08T18:21:10.023-05:00", "evento": "RX", "detalle": ">"}
+{"hora": "2026-12-08T18:21:10.023-05:00", "evento": "ENVIO_SMS", "detalle": "Solicitud de envío con un único Ctrl-Z.", "texto_mock": "OHM MOCK seq=1 rpm=3200 tempC=78.5 batV=12.4 velKmh=42.0"}
+{"hora": "2026-12-08T18:21:10.958-05:00", "evento": "RX", "detalle": "+CMGS: 235"}
+{"hora": "2026-12-08T18:21:10.967-05:00", "evento": "RX", "detalle": "OK"}
+{"hora": "2026-12-08T18:21:10.968-05:00", "evento": "SMS_ACEPTADO", "detalle": "La red aceptó el SMS. Referencia 235.", "referencia": 235}
+{"hora": "2026-12-08T18:21:10.968-05:00", "evento": "TX", "detalle": "AT+CMGF=0"}
+{"hora": "2026-12-08T18:21:11.025-05:00", "evento": "RX", "detalle": "OK"}
+{"hora": "2026-12-08T18:21:11.026-05:00", "evento": "CIERRE", "detalle": "Puerto serie cerrado."}
+{"hora": "2026-12-08T18:21:11.026-05:00", "evento": "RESULTADO", "detalle": "SMS aceptado por la red, referencia 235. Recepción pendiente de confirmar.", "codigo_salida": 0}
