@@ -32,7 +32,7 @@ flowchart TD
     L --> M
 ```
 
-`telemetria_mock.py` produce una muestra determinista. Los valores se pueden editar al construir `TelemetriaMock`; no se leen sensores todavía. Las validaciones rechazan datos no finitos, valores negativos donde no corresponden y mensajes que exceden un SMS.
+Edita las magnitudes ficticias en `config.py`. `opciones_ensayo.py` construye la muestra elegida y valida las opciones antes de abrir el puerto. El formato de telemetría usa `TelemetriaMock`, mientras que los formatos de texto y contador conservan el identificador `OHM MOCK` y la secuencia. [Configuración de la placa](../BK-A7670SA-MASA/config.py)
 
 `sms_mock.py` coordina el ensayo. `terminal_at.py` conserva respuestas fragmentadas y reconoce el prompt `>` incluso sin salto de línea. Las operaciones son secuenciales: no hay varias órdenes AT pendientes a la vez. Un timeout deja bloqueada la sesión para no interpretar una respuesta tardía como la confirmación de otra orden.
 
@@ -42,7 +42,7 @@ flowchart TD
 
 `+CMGS` junto con `OK` confirma la aceptación del SMS por la red. La recepción en el otro teléfono se comprobó por confirmación humana. Un corte después de Ctrl-Z puede ocurrir después de que el mensaje haya salido, por eso el programa no reintenta automáticamente.
 
-Las bitácoras guardan los pasos y sus respuestas con fecha. El número del destinatario se recibe por la línea de comandos y se omite de los registros. Las pruebas automáticas utilizan un puerto simulado: verifican errores, tiempos límite, selección de radio y ausencia de envíos duplicados, sin contactar a ningún celular.
+Las bitácoras guardan los pasos y sus respuestas con fecha. El destinatario proviene de `DESTINO_SMS` o de `--destino` y permanece oculto en los registros. Las pruebas automáticas usan un puerto simulado para verificar errores, tiempos límite, selección de radio y un único envío por ejecución.
 
 La siguiente integración con ESP32 puede conservar el mismo protocolo AT y el mismo orden de operaciones, sustituyendo el transporte USB del PC por UART. El formato de la muestra puede conservarse mientras se reemplazan los valores ficticios por lecturas reales.
 

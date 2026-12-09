@@ -27,7 +27,10 @@ class Autenticacion:
     def comando(self):
         # En la orden de escritura SIMCom invierte el orden de usuario y contraseña.
         orden = f"AT+CGAUTH=1,{self.modo}"
-        return orden if self.modo == "0" else f'{orden},"{self.clave}","{self.usuario}"'
+        if self.modo == "0":
+            return orden
+        orden += f',"{self.clave}"'
+        return f'{orden},"{self.usuario}"' if self.usuario else orden
 
 
 SIN_AUTH = Autenticacion("0")
@@ -81,10 +84,16 @@ def identificar(at, recuperar):
     return recuperada
 
 
-def radio(at):
-    senal = campos(at.dato("AT+CSQ", r"\+CSQ:\s*\d+\s*,\s*\d+"))
-    sistema = campos(at.dato("AT+CPSI?", r"\+CPSI:\s*[^,]+,.*"))
-    operador = campos(at.dato("AT+COPS?", r"\+COPS:\s*\d+(?:\s*,.*)?", segundos=15))
+def radio(at, limite=None):
+    def leer(orden, patron, maximo=10):
+        plazo = maximo if limite is None else min(maximo, limite - time.monotonic())
+        if plazo <= 0:
+            raise FalloPrueba("Terminó la ventana de observación de la radio.")
+        return campos(at.dato(orden, patron, segundos=plazo))
+
+    senal = leer("AT+CSQ", r"\+CSQ:\s*\d+\s*,\s*\d+")
+    sistema = leer("AT+CPSI?", r"\+CPSI:\s*[^,]+,.*")
+    operador = leer("AT+COPS?", r"\+COPS:\s*\d+(?:\s*,.*)?", 15)
     at.emitir("RADIO", f"{sistema[0]} / {sistema[1]}. Operador: {operador[2] if len(operador) > 2 else 'sin identificar'}.",
               sistema=sistema[0], modo=sistema[1], rssi_csq=senal[0], ber=senal[1],
               operador=operador[2] if len(operador) > 2 else None)
@@ -190,8 +199,39 @@ def portador_lte(at):
     return conectados, direccion(at)
 
 
+def peticion_http(at, url=URL_COMPROBACION, conexion=20, recepcion=20):
+    """Una transacción GET desde el módem. Devuelve el estado y los bytes anunciados por HTTPACTION."""
+    at.orden("AT+HTTPINIT", segundos=120)
+    try:
+        at.orden(f'AT+HTTPPARA="URL","{url}"', segundos=120)
+        at.orden(f'AT+HTTPPARA="CONNECTTO",{conexion}', segundos=120)
+        at.orden(f'AT+HTTPPARA="RECVTO",{recepcion}', segundos=120)
+        inicio = time.monotonic()
+        # HTTPACTION devuelve primero OK. Su aviso posterior contiene el resultado del GET.
+        respuesta = r"\+HTTPACTION:\s*0\s*,\s*\d{3}\s*,\s*\d+"
+        # Además del máximo nominal de la orden, contempla ambas fases configuradas y el aviso final.
+        limite_get = max(120, conexion + recepcion + 10)
+        fila = at.dato("AT+HTTPACTION=0", respuesta, fin_urc=respuesta, segundos=limite_get)
+        duracion_ms = round((time.monotonic() - inicio) * 1000)
+        _, estado, longitud = map(int, campos(fila))
+        at.emitir("HTTP", f"GET. Código {estado}, cuerpo de {longitud} bytes, operación de {duracion_ms} ms.",
+                  estado=estado, bytes_cuerpo=longitud, duracion_operacion_ms=duracion_ms)
+    finally:
+        # Después de un timeout o corte, una respuesta tardía podría confirmar otra orden.
+        if at.disponible:
+            at.orden("AT+HTTPTERM", segundos=120)
+    return estado, longitud
+
+
+def validar_http(estado, longitud, esperado):
+    if estado >= 600:
+        raise FalloPrueba(f"El cliente HTTP de SIMCom informó el error {estado}. Falta respuesta del servidor.")
+    if estado != esperado or (estado == 204 and longitud != 0):
+        raise FalloPrueba(f"El GET recibió HTTP {estado} con {longitud} bytes. Se esperaba HTTP {esperado}.")
+
+
 def probar_http(at, *, movistar=False, espera=90):
-    """Usa el perfil activo. El ajuste para Movistar requiere la opción explícita del operador."""
+    """Conserva la prueba LTE del configurador original."""
     identificar(at, recuperar=False)
     previo = perfil(at)
     if movistar:
@@ -201,42 +241,23 @@ def probar_http(at, *, movistar=False, espera=90):
         esperar_registro(at, espera)
     at.proteger_sesion_lte = True
     iniciales, _ = portador_lte(at)
-    at.orden("AT+HTTPINIT", segundos=120)
-    try:
-        at.orden(f'AT+HTTPPARA="URL","{URL_COMPROBACION}"', segundos=120)
-        at.orden('AT+HTTPPARA="CONNECTTO",20', segundos=120)
-        at.orden('AT+HTTPPARA="RECVTO",20', segundos=120)
-        inicio = time.monotonic()
-        # HTTPACTION devuelve primero OK. Su aviso posterior contiene el resultado del GET.
-        respuesta = r"\+HTTPACTION:\s*0\s*,\s*\d{3}\s*,\s*\d+"
-        fila = at.dato("AT+HTTPACTION=0", respuesta, fin_urc=respuesta, segundos=120)
-        duracion_ms = round((time.monotonic() - inicio) * 1000)
-        _, estado, longitud = map(int, campos(fila))
-        at.emitir("HTTP", f"GET. Código {estado}, cuerpo de {longitud} bytes, operación de {duracion_ms} ms.",
-                  estado=estado, bytes_cuerpo=longitud, duracion_operacion_ms=duracion_ms)
-    finally:
-        # Después de un timeout o corte, una respuesta tardía podría confirmar otra orden.
-        if at.disponible:
-            at.orden("AT+HTTPTERM", segundos=120)
+    estado, longitud = peticion_http(at)
     finales, _ = portador_lte(at)
-    if estado >= 600:
-        raise FalloPrueba(f"El cliente HTTP de SIMCom informó el error {estado}. Falta respuesta del servidor.")
-    if (estado, longitud) != (204, 0):
-        raise FalloPrueba(f"El GET recibió HTTP {estado} con {longitud} bytes. Se esperaba HTTP 204 con cuerpo vacío.")
+    validar_http(estado, longitud, 204)
     otros = sorted((set(iniciales) | set(finales)) - {"1"})
     detalle = f" Otros CID activos: {', '.join(otros)}. HTTPACTION no informa el CID utilizado." if otros else ""
     return f"Datos LTE confirmados con HTTP 204 y cuerpo vacío.{detalle}"
 
 
-def ping(at, destino):
-    # Un paquete de 32 bytes. El primer OK es una aceptación, el tipo 3 da las estadísticas.
-    comando = f'AT+CPING="{destino}",1,1,32,1000,10000,64'
-    filas = at.orden(comando, r"\+CPING:\s*[123](?:\s*,.*)?", segundos=25,
+def ping(at, destino, tamano=32, tiempo_ms=10000):
+    # Un paquete. El primer OK acepta la orden, el tipo 3 da las estadísticas.
+    comando = f'AT+CPING="{destino}",1,1,{tamano},1000,{tiempo_ms},64'
+    filas = at.orden(comando, r"\+CPING:\s*[123](?:\s*,.*)?", segundos=tiempo_ms / 1000 + 15,
                     fin_urc=r"\+CPING:\s*3\s*,.*")
     respuestas = [campos(f) for f in filas]
     resumen = next(r for r in respuestas if r[0] == "3")
     eco = next((r for r in respuestas if r[0] == "1" and len(r) == 5 and r[1] == str(destino)), None)
-    if resumen[1:4] != ["1", "1", "0"] or eco is None or eco[2] != "32":
+    if resumen[1:4] != ["1", "1", "0"] or eco is None or eco[2] != str(tamano):
         raise FalloPrueba(f"ICMP a {destino} sin un eco confirmado. Estadísticas enviadas/recibidas/perdidas: {resumen[1:4]}.")
     at.emitir("PING", f"Eco de {destino}. Enviado 1, recibido 1, RTT {eco[3]} ms.",
               destino=str(destino), enviados=1, recibidos=1, rtt_ms=eco[3])

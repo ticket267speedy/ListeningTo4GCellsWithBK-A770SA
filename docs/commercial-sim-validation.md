@@ -27,7 +27,7 @@ El extracto conserva los registros relevantes de la captura original `20261208_1
 
 ## Comprobación de software
 
-La suite contiene 30 pruebas con puertos simulados. Comprueba que un `OK` aislado no se confunda con una aceptación SMS, que se espere el prompt y que un fallo posterior a Ctrl-Z no provoque un reenvío. También verifica que los errores de restauración no conviertan una aceptación confirmada en un falso fallo de envío y que una selección estricta de generación no recurra a otra tecnología.
+La versión comercial de referencia, commit `40f2d61`, contenía 30 pruebas con puertos simulados. La versión configurable amplía la suite a 40. Comprueba que un `OK` aislado no se confunda con una aceptación SMS, que se espere el prompt y que un fallo posterior a Ctrl-Z no provoque un reenvío. También verifica que los errores de restauración no conviertan una aceptación confirmada en un falso fallo de envío y que una selección estricta de generación no recurra a otra tecnología. [Verificación de la versión actual](../evidence/software-validation.json).
 
 ## Trabajo pendiente
 

@@ -18,7 +18,8 @@ def proteger(texto):
     if re.fullmatch(r"\+CNBP:\s*0X[0-9A-F]{1,16}(?:\s*,\s*0X[0-9A-F]{1,16})*", texto, re.I):
         return texto
     texto = re.sub(r"(\+CGAUTH:\s*\d+\s*,\s*\d+)\s*,.*", r"\1,[credenciales omitidas]", texto, flags=re.I)
-    texto = re.sub(r'(AT\+CGAUTH=\d+,\d+),"[^"]*","[^"]*"', r"\1,[credenciales omitidas]", texto, flags=re.I)
+    texto = re.sub(r'(AT\+CGAUTH=\d+,\d+),"[^"]*"(?:,"[^"]*")?', r"\1,[credenciales omitidas]", texto, flags=re.I)
+    texto = re.sub(r'(AT\+HTTPPARA="URL",)"[^"]+"', r'\1"[URL omitida]"', texto, flags=re.I)
     texto = re.sub(r'(AT\+CMGS=)"[^"]+"', r'\1"[destino omitido]"', texto, flags=re.I)
     texto = re.sub(r"(?i)\b(IMEI|IMSI|ICCID|MEID|PIN|PUK)\s*[:=]\s*[\"']?[\dA-F]{4,}\b", r"\1=[oculto]", texto)
     return re.sub(r"\d{14,}", "[identificador omitido]", texto)

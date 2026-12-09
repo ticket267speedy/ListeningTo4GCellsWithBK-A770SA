@@ -81,7 +81,7 @@ class PruebasSMS(unittest.TestCase):
         self.assertNotIn(b"\x1a", at.puerto.escrituras)
 
     def test_vista_previa_y_validaciones_no_abren_puerto(self):
-        with patch("sys.argv", ["sms_mock.py"]), patch.object(sms_mock, "puerto_at") as abrir, \
+        with patch("sys.argv", ["sms_mock.py"]), patch("ensayo.abrir_y_ejecutar") as abrir, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(sms_mock.main(), 0)
             abrir.assert_not_called()

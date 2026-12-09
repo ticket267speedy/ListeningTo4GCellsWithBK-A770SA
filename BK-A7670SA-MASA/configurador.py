@@ -99,9 +99,9 @@ def sincronizar(puerto):
     raise FalloPrueba("El puerto no alcanzó una pausa inicial para sincronizar AT.")
 
 
-def puerto_at(nombre):
+def puerto_at(nombre, baudios=115200):
     """Prepara 115200, 8N1 y los tiempos finitos antes de abrir el puerto con «with»."""
-    puerto = serial.Serial(port=None, baudrate=115200, timeout=0.1, write_timeout=2)
+    puerto = serial.Serial(port=None, baudrate=baudios, timeout=0.1, write_timeout=2)
     puerto.dtr = False
     puerto.rts = False
     puerto.port = nombre

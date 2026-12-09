@@ -1,10 +1,10 @@
 # OHM · BK-A7670SA-MASA por USB
 
-Prueba de una placa celular SIMCom desde Python, antes de integrarla con un ESP32. La placa utilizada es **BK-A7670SA-MASA**, aunque el nombre del repositorio contiene `BK-A770SA`.
+Prueba de una placa celular SIMCom desde Python, antes de integrarla con un ESP32. La placa utilizada es **BK-A7670SA-MASA**, aunque el nombre del repositorio contiene `BK-A770SA`. En esta rama, el punto de entrada es **`ensayo.py`** y los parámetros editables están en un archivo Python con un comentario encima de cada variable. [Abrir config.py](BK-A7670SA-MASA/config.py)
 
-La rama `testingWithCommercialSIM` conserva el código y la evidencia de un **SMS con telemetría simulada enviado desde una SIM comercial y recibido en otro celular**. La SIM emisora era Movistar Perú. El registro previo al envío fue LTE banda 4 en red propia; esto no identifica por sí solo el mecanismo de transporte del SMS ni demuestra acceso a Internet por LTE.
+Esta versión está en `codex/configurable-cellular-tests`, creada desde `testingWithCommercialSIM`. Conserva la evidencia de un **SMS con telemetría simulada enviado desde una SIM comercial y recibido en otro celular**. La SIM emisora era Movistar Perú. El registro previo al envío fue LTE banda 4 en red propia; esto no identifica por sí solo el mecanismo de transporte del SMS ni demuestra acceso a Internet por LTE.
 
-## Ejecutar la prueba
+## Preparar el ensayo
 
 Requiere Python 3.10 o posterior y el controlador del puerto AT de SIMCom. La placa debe tener SIM, antena y un cable USB de datos. En el ensayo se identificó el puerto **SimTech HS-USB AT Port, COM6**; puede cambiar en otro equipo.
 
@@ -12,23 +12,44 @@ Requiere Python 3.10 o posterior y el controlador del puerto AT de SIMCom. La pl
 cd BK-A7670SA-MASA
 py -m pip install -r requirements.txt
 py configurador.py --list-ports
-py configurador.py --diagnostico --puerto COM6
-py sms_mock.py
+py ensayo.py
 ```
 
-Sin `--enviar`, el programa sólo muestra la muestra simulada y no abre el puerto:
+La última orden lee `config.py`, valida sus valores e imprime una vista previa local. Con los valores iniciales, la muestra es
 
 ```text
 OHM MOCK seq=1 rpm=3200 tempC=78.5 batV=12.4 velKmh=42.0
 ```
 
-Para enviar **un solo mensaje**, reemplaza el marcador por un número internacional autorizado, con código de país. Cada ejecución con `--enviar` solicita otro SMS.
+Edita `config.py` y guarda los cambios. Puedes comenzar con uno de estos ensayos. Las columnas de la tabla son variables del archivo.
+
+| Ensayo | `RED` | `SERVICIO` | Otros valores |
+| --- | --- | --- | --- |
+| SMS comercial con datos ficticios | `"actual"` | `"sms"` | `TIPO_DEMO = "telemetria"`. Ajusta RPM, temperatura, batería y velocidad. Completa `DESTINO_SMS` para el envío. |
+| Comparar recepción en 2G y 4G | `"gsm"` o `"lte"` | `"sms"` | `TIPO_DEMO = "contador"`. Usa una secuencia distinta por ensayo, por ejemplo 2 y 3. |
+| SMS con una leyenda de prueba | `"auto"` | `"sms"` | `TIPO_DEMO = "texto"`. Edita `TEXTO_DEMO`. El mensaje incluye `OHM MOCK` y la secuencia. |
+| Paquete IP sobre GPRS/EDGE | `"gsm"` | `"ping"` | Ajusta `DESTINO_PING`, `BYTES_PING` y `TIEMPO_PING_MS`. La placa envía un solo eco. |
+| Solicitud HTTP sobre LTE | `"lte"` | `"http"` | Ajusta `URL_HTTP` y `ESTADO_HTTP`. El valor inicial espera 204 con cero bytes. Un servidor de pruebas propio puede devolver 200. |
+
+Repite `py ensayo.py` para revisar la muestra, el servicio y la generación antes de usar **`py ensayo.py --ejecutar`**. La ejecución abre el puerto AT y solicita una sola operación. La vista previa funciona también en un equipo sin módem. Las opciones de línea de comandos sustituyen a los valores de `config.py` sólo para esa ejecución. El programa valida el conjunto de parámetros, incluidos los de los servicios inactivos. `--help` muestra los parámetros que admiten sustitución desde la terminal.
+
+El puerto queda en `None` para identificar un único puerto AT de SIMCom o se puede seleccionar explícitamente. El número de teléfono debe llevar código de país y prefijo `+`. El archivo distribuido lo deja vacío. Para ejecutar un SMS sin guardar el destinatario en el archivo, reemplaza el marcador entre comillas por el número autorizado.
 
 ```text
-py sms_mock.py --enviar --puerto COM6 --destino "+CODIGOPAISNUMERO" --secuencia 1
+py ensayo.py --servicio sms --enviar --puerto COM6 --destino "+CODIGOPAISNUMERO" --secuencia 1
+py ensayo.py --servicio ping --red gsm --perfil-datos actual
+py ensayo.py --servicio http --red lte --perfil-datos brco
 ```
 
-Puedes cambiar los valores simulados en `TelemetriaMock`, dentro de `telemetria_mock.py`. `MOCK` identifica datos ficticios; las unidades son RPM, grados Celsius, voltios y km/h. La muestra ocupa 56 caracteres del alfabeto GSM básico, equivalentes a 56 septetos. **GSM-7 es una codificación de texto, no una selección de red 2G.**
+Las dos últimas órdenes son vistas previas de datos. `py sms_mock.py` conserva la entrada específica de SMS y comparte los ajustes de muestra, destinatario, generación y tiempos de `config.py`. La muestra de telemetría inicial ocupa 56 septetos GSM-7. El mismo alfabeto sirve para mensajería en una red 2G o 4G. Las muestras de texto, telemetría y contador se envían por SMS. El ping utiliza bytes de eco y el GET utiliza la URL configurada.
+
+## Configurar los datos móviles
+
+Usa `PERFIL_DATOS = "actual"` para comenzar con el APN que presenta el CID 1 de la placa. Para una SIM BRCO, el perfil `"brco"` solicita `m2m.business` sin autenticación. Para Movistar Perú, `"movistar"` emplea los parámetros PAP que publica el operador. Con `"personalizado"`, define `APN_PERSONALIZADO`, `AUTENTICACION`, `USUARIO_APN` y `CLAVE_APN` en tu copia local. Las credenciales particulares se distribuyen vacías. Al ejecutar un perfil explícito, el módem puede guardar los nuevos parámetros de CID 1. El servicio SMS utiliza su propio registro celular y deja intacto el perfil de datos. [Perfil público de Movistar Perú](https://empresas.movistar.com.pe/portabilidad-configuracion-chip)
+
+En GSM, el configurador requiere registro de paquetes GPRS/EDGE en `CGREG?`. En LTE comprueba registro EPS con `CEREG?`. En ambos casos contrasta `CPSI?` con `COPS?`, exige attach, CID 1 activo e IPv4 y verifica el portador después del tráfico. Si el CID 1 está inactivo, sólo solicita su activación manual cuando se ha seleccionado GSM, la placa confirma el modo exclusivo 13 y el registro de paquetes y el attach ya están presentes. En LTE, la red gestiona la activación del portador predeterminado. [Manual AT, secciones 5.2.1 a 5.2.5](https://files.waveshare.com/wiki/A7670E-Cat-1-GNSS-HAT/A76XX_Series_AT_Command_Manual_V1.09.pdf#page=107)
+
+Para un APN privado, configura una IPv4 o una URL HTTP accesible dentro de esa red. Un ping correcto necesita la respuesta del destino y el resumen de un paquete recibido. El GET compara el código real con `ESTADO_HTTP`. Un 204 debe tener cuerpo vacío. Los códigos de error del cliente SIMCom y un rechazo de la red quedan registrados como fallos. La duración del GET incluye la operación completa del cliente HTTP.
 
 ## Manejo de errores
 
@@ -39,7 +60,7 @@ El programa confirma SIM lista y registro celular, con una espera finita configu
 - Un rechazo explícito termina con código `2`. La aceptación por la red termina con código `0`; la recepción en el celular requiere comprobación independiente.
 - Si falla la restauración de ajustes después de una aceptación confirmada, la bitácora conserva esa aceptación y señala la restauración pendiente.
 
-Las bitácoras locales se guardan en `BK-A7670SA-MASA/bitacoras/` y ocultan el destinatario. Esa carpeta no se publica. La evidencia incluida en este repositorio es un extracto revisado del ensayo comercial.
+Las bitácoras locales se guardan inicialmente en `BK-A7670SA-MASA/bitacoras/` y ocultan el destinatario y las credenciales del APN. Puedes cambiar la carpeta con `BITACORAS`. La evidencia incluida en este repositorio es un extracto revisado del ensayo comercial.
 
 ## Resultados y límites
 
@@ -73,12 +94,16 @@ py sms_mock.py --enviar --puerto COM6 --destino "+CODIGOPAISNUMERO" --red lte --
 
 El programa valida la lista de capacidades, escribe el modo sólo si difiere y verifica la lectura. Si una selección estricta no consigue registro compatible dentro del plazo, no solicita el SMS. No cambia silenciosamente a otra generación. Al terminar intenta restaurar la preferencia anterior; si la sesión quedó incierta, deja constancia de la restauración pendiente y no envía más comandos.
 
-La consulta de capacidades se probó físicamente; los cambios de modo y su restauración se verificaron con puertos simulados. Los SMS comerciales recibidos se enviaron con la preferencia automática preexistente. [Explicación del programa y los conceptos](docs/sms-program-flow.md).
+La consulta de capacidades se probó físicamente. Los cambios de modo, la restauración y las rutas configurables de datos 2G y 4G se verificaron con puertos simulados. El SMS comercial recibido se envió con la preferencia automática preexistente. [Explicación del programa y los conceptos](docs/sms-program-flow.md)
 
 ## Código y comprobaciones
 
 | Archivo | Responsabilidad |
 | --- | --- |
+| `config.py` | Parámetros editables de todos los ensayos, con unidades y uso. |
+| `opciones_ensayo.py` | Precedencia de opciones, selección de muestra y validación de los parámetros. |
+| `ensayo.py` | Vista previa y ejecución de un ensayo SMS, ping o HTTP. |
+| `ensayo_datos.py` | Registro y contexto de datos sobre la generación solicitada. |
 | `sms_mock.py` | Vista previa, registro celular, envío único, confirmación y restauración de ajustes. |
 | `telemetria_mock.py` | Muestra simulada y validaciones de valores y longitud. |
 | `red_celular.py` | Capacidades del firmware, selección temporal y restauración de generación. |
@@ -95,7 +120,7 @@ Desde la carpeta de la placa:
 py -B -m unittest discover -v
 ```
 
-La versión publicada supera **30 pruebas offline**. Cubren respuestas fragmentadas, errores y timeouts, prompt sin salto de línea, envío incierto, un único Ctrl-Z, restauración fallida, validación de la muestra y selección estricta de generación. [Resultado de la verificación de esta copia](evidence/software-validation.json).
+Esta rama supera **40 pruebas offline**. Cubren precedencia de opciones, validación previa a abrir el USB, propagación de tiempos y carga, portadores 2G y 4G, respuesta HTTP, integridad de mensajes y restauración de ajustes. [Resultado de la verificación de esta copia](evidence/software-validation.json)
 
 ## Referencias
 

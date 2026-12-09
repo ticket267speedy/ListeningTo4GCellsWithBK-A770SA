@@ -1,17 +1,11 @@
 """Vista previa y envío de un único SMS de telemetría simulada desde el BK-A7670SA-MASA."""
 
-import argparse
-from pathlib import Path
 import re
 import time
 
-from configurador import puerto_at, seleccionar, sincronizar
-from evidencia import Bitacora
-from inventario_usb import puertos
-from modem_brco import campos, identificar, identificar_modem, radio, registro, REGISTRO
-from red_celular import MODOS, consultar_preferencia, usar_red
-from telemetria_mock import TelemetriaMock
-from terminal_at import FalloPrueba, TerminalAT
+from modem_brco import campos, identificar, radio, registro, REGISTRO
+from red_celular import usar_red
+from terminal_at import FalloPrueba
 
 
 class EnvioIncierto(FalloPrueba):
@@ -136,7 +130,7 @@ def esperar_servicio_sms(at, segundos, red="actual"):
         eps = registro(at, min(10, limite - time.monotonic()))
         estados = {"gsm": {cs}, "lte": {eps}}.get(red, {cs, eps})
         if estados & registrados:
-            sistema, operador = radio(at)
+            sistema, operador = radio(at, limite=limite)
             if coincide_tecnologia(red, sistema, operador):
                 at.emitir("REGISTRO", f"Servicio celular antes de CMGS. CREG={cs}, CEREG={eps}, red {sistema[0]}.",
                           cs=cs, eps=eps, solicitada=red, observada=sistema[0])
@@ -147,13 +141,13 @@ def esperar_servicio_sms(at, segundos, red="actual"):
     raise FalloPrueba(f"Sin registro celular compatible con la selección {red} en {segundos} s.")
 
 
-def enviar_desde_modem(at, destino, texto, *, espera_registro=90, red="actual"):
+def enviar_desde_modem(at, destino, texto, *, espera_registro=90, red="actual", espera_prompt=10, espera_envio=60):
     identificar(at, recuperar=False)
     with usar_red(at, red):
-        return enviar_con_formato(at, destino, texto, espera_registro, red)
+        return enviar_con_formato(at, destino, texto, espera_registro, red, espera_prompt, espera_envio)
 
 
-def enviar_con_formato(at, destino, texto, espera_registro, red):
+def enviar_con_formato(at, destino, texto, espera_registro, red, espera_prompt=10, espera_envio=60):
     anteriores = opciones_texto(at)
     alfabeto = anteriores["CSCS"] if anteriores["CSCS"] in ('"GSM"', '"IRA"') else '"GSM"'
     deseadas = {"CMGF": "1", "CSCS": alfabeto, "CSMP": "17,167,0,0"}
@@ -166,7 +160,7 @@ def enviar_con_formato(at, destino, texto, espera_registro, red):
         if opciones_texto(at) != deseadas:
             raise FalloPrueba("El módem no confirmó el formato de un SMS GSM-7 sin informe de entrega.")
         esperar_servicio_sms(at, espera_registro, red)
-        referencia = enviar_una_vez(at, destino, texto)
+        referencia = enviar_una_vez(at, destino, texto, espera_prompt=espera_prompt, espera_envio=espera_envio)
         at.emitir("SMS_ACEPTADO", f"La red aceptó el SMS. Referencia {referencia}.", referencia=referencia)
     finally:
         # Un fallo al restaurar preferencias nunca invalida una referencia de red ya recibida.
@@ -182,64 +176,10 @@ def enviar_con_formato(at, destino, texto, espera_registro, red):
     return referencia
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--destino", help="número en formato internacional E.164, requerido al enviar")
-    modos = parser.add_mutually_exclusive_group()
-    modos.add_argument("--enviar", action="store_true", help="transmite un SMS. Por defecto sólo muestra el texto")
-    modos.add_argument("--consultar-red", action="store_true", help="lee las tecnologías admitidas, la preferencia y la red observada")
-    parser.add_argument("--red", choices=["actual", *MODOS], default="actual",
-                        help="preferencia temporal durante el envío (predeterminado: actual)")
-    parser.add_argument("--secuencia", type=int, default=1, help="número de muestra simulado que identifica el ensayo")
-    parser.add_argument("--espera-registro", type=int, default=90, metavar="SEG", help="plazo de registro celular de 1 a 300 s")
-    parser.add_argument("--puerto", help="puerto AT del módem, por ejemplo COM6")
-    parser.add_argument("--bitacoras", type=Path, default=Path(__file__).resolve().parent / "bitacoras")
-    args = parser.parse_args()
-    if not 1 <= args.espera_registro <= 300:
-        parser.error("--espera-registro requiere un entero entre 1 y 300")
-    try:
-        texto = TelemetriaMock(secuencia=args.secuencia).a_sms()
-        if args.destino is not None:
-            validar(args.destino, texto)
-    except ValueError as error:
-        parser.error(str(error))
-    if not (args.enviar or args.consultar_red):
-        print(f"Vista previa, red {args.red}, {len(texto)} septetos GSM-7 en un SMS.\n{texto}")
-        return 0
-    if args.enviar and args.destino is None:
-        parser.error("--enviar requiere --destino con el número autorizado")
-
-    with Bitacora(args.bitacoras, "red" if args.consultar_red else "sms") as log:
-        codigo = 0
-        abierto = False
-        referencia = None
-        try:
-            nombre = seleccionar(puertos(), args.puerto)
-            with puerto_at(nombre) as puerto:
-                abierto = True
-                log.emitir("APERTURA", f"{nombre} a 115200, 8N1.")
-                sincronizar(puerto)
-                at = TerminalAT(puerto, log.emitir)
-                if args.consultar_red:
-                    identificar_modem(at)
-                    consultar_preferencia(at)
-                    radio(at)
-                    resultado = "Consulta de generación completada."
-                else:
-                    referencia = enviar_desde_modem(at, args.destino, texto, espera_registro=args.espera_registro,
-                                                   red=args.red)
-                    resultado = f"SMS aceptado por la red, referencia {referencia}. Recepción pendiente de confirmar."
-        except (FalloPrueba, OSError, KeyboardInterrupt) as error:
-            if referencia is not None:
-                resultado = f"SMS aceptado por la red, referencia {referencia}. Falló el cierre del puerto."
-            else:
-                codigo = 3 if isinstance(error, EnvioIncierto) else 2
-                resultado = str(error) or "El operador interrumpió la ejecución."
-        if abierto:
-            log.emitir("CIERRE", "Puerto serie cerrado.")
-        log.emitir("RESULTADO", resultado, codigo_salida=codigo)
-        print(f"Bitácora: {log.ruta.resolve()}")
-    return codigo
+def main(argumentos=None):
+    # Entrada histórica. Comparte configuración y vista previa con ensayo.py.
+    from ensayo import main as ejecutar_ensayo
+    return ejecutar_ensayo(argumentos, solo_sms=True)
 
 
 if __name__ == "__main__":

@@ -1,21 +1,32 @@
 {
-  "time": "2026-12-08T18:35:24.452227-05:00",
-  "tests": 30,
+  "recorded_at": "2026-12-08T19:53:24.595032-05:00",
+  "tests": 40,
   "failures": 0,
   "errors": 0,
   "successful": true,
   "physical_ports_opened": 0,
   "compiled_files": [
+    "config.py",
     "configurador.py",
+    "ensayo.py",
+    "ensayo_datos.py",
     "evidencia.py",
     "inventario_usb.py",
     "modem_brco.py",
+    "opciones_ensayo.py",
     "red_celular.py",
     "sms_mock.py",
     "telemetria_mock.py",
     "terminal_at.py",
     "test_configurador.py",
+    "test_ensayo.py",
     "test_sms_mock.py",
     "test_telemetria_mock.py"
-  ]
+  ],
+  "config_variables_with_preceding_comments": 28,
+  "previews_without_serial_dependency": [
+    "ping over gsm",
+    "sms counter"
+  ],
+  "scope": "Offline verification. New packet-data paths have not been validated on hardware."
 }

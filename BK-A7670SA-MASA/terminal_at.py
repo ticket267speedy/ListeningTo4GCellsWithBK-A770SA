@@ -15,6 +15,7 @@ class TerminalAT:
         self.buffer = bytearray()
         self.disponible = True
         self.proteger_sesion_lte = False
+        self.registro_paquetes = None
         self.total_enviadas = 0
 
     def leer_linea(self, limite, *, admitir_prompt=False):
@@ -66,6 +67,7 @@ class TerminalAT:
         datos = []
         aceptada = False
         resultado_recibido = fin_urc is None
+        registro_protegido = self.registro_paquetes or ("CEREG" if self.proteger_sesion_lte else None)
         while not (aceptada and resultado_recibido):
             linea = self.leer_linea(limite)
             if linea is None:
@@ -87,15 +89,15 @@ class TerminalAT:
                     resultado_recibido = True
             elif re.match(r"^\+(?:CE|CG)?REG:", linea):
                 self.emitir("URC", linea)
-                if self.proteger_sesion_lte and re.match(r"^\+CEREG:\s*(?![15](?:,|$))\d+", linea):
-                    raise FalloPrueba("El módem notificó pérdida de registro LTE durante la prueba.")
+                if registro_protegido and re.match(rf"^\+{registro_protegido}:\s*(?![15](?:,|$))\d+", linea):
+                    raise FalloPrueba(f"El módem notificó pérdida de registro de paquetes en {registro_protegido}.")
             elif linea.startswith(("+CGEV:", "+PDP:")):
                 self.emitir("URC", linea)
-                if self.proteger_sesion_lte and re.search(r"DETACH|DEACT", linea, re.I):
+                if registro_protegido and re.search(r"DETACH|DEACT", linea, re.I):
                     raise FalloPrueba(f"El módem notificó la desconexión de datos durante la prueba ({linea}).")
             elif re.fullmatch(r"\+CPIN:\s*(?:READY|NOT READY|SIM PIN2?|SIM PUK2?)", linea):
                 self.emitir("URC", linea)
-                if self.proteger_sesion_lte and not linea.endswith(": READY"):
+                if registro_protegido and not linea.endswith(": READY"):
                     raise FalloPrueba("La SIM dejó de estar lista durante la prueba.")
             elif re.fullmatch(r"(?:\*ATREADY:\s*\d|APP RDY|SMS DONE|PB DONE|Call Ready|SMS Ready)", linea, re.I):
                 self.emitir("URC", linea)
