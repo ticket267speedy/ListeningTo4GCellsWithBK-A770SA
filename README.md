@@ -1,10 +1,14 @@
 # OHM · BK-A7670SA-MASA por USB
 
-Prueba de una placa celular SIMCom desde Python, antes de integrarla con un ESP32. La placa utilizada es **BK-A7670SA-MASA**, aunque el nombre del repositorio contiene `BK-A770SA`. En esta rama, el punto de entrada es **`ensayo.py`** y los parámetros editables están en un archivo Python con un comentario encima de cada variable. [Abrir config.py](BK-A7670SA-MASA/config.py)
+El [procedimiento funcional del ensayo](docs/diagramas/guia_testing_brco.md) define la lógica independiente del lenguaje: flujo principal, subrutinas, condiciones, esperas y resultados. Está disponible como [diagrama editable en draw.io](docs/diagramas/testing_brco.drawio), con una [referencia técnica separada](docs/diagramas/referencia_tecnica.md).
 
-Esta versión está en `codex/configurable-cellular-tests`, creada desde `testingWithCommercialSIM`. Conserva la evidencia de un **SMS con telemetría simulada enviado desde una SIM comercial y recibido en otro celular**. La SIM emisora era Movistar Perú. El registro previo al envío fue LTE banda 4 en red propia; esto no identifica por sí solo el mecanismo de transporte del SMS ni demuestra acceso a Internet por LTE.
+Banco de pruebas de una placa celular SIMCom, antes de integrarla con un ESP32. La placa utilizada es **BK-A7670SA-MASA**, aunque el nombre del repositorio contiene `BK-A770SA`. El panel Java y React utiliza el controlador Python existente. Los valores iniciales se mantienen en [config.py](BK-A7670SA-MASA/config.py), con un comentario encima de cada variable, y el panel permite editarlos para cada ensayo. **`ensayo.py`** conserva la entrada por terminal.
 
-## Preparar el ensayo
+La rama `visualPanel` añade un [panel local Java y React](visual-panel/README.md) para configurar, previsualizar y ejecutar un ensayo a la vez. El panel permanece activo y vuelve a esperar una orden al terminar cada prueba. La ejecución de terminal mediante `ensayo.py` sigue disponible.
+
+Se conserva la evidencia de un **SMS con telemetría simulada enviado desde una SIM comercial y recibido en otro celular**. La SIM emisora era Movistar Perú. El registro previo al envío fue LTE banda 4 en red propia; esto no identifica por sí solo el mecanismo de transporte del SMS ni demuestra acceso a Internet por LTE.
+
+## Preparar el ensayo por terminal
 
 Requiere Python 3.10 o posterior y el controlador del puerto AT de SIMCom. La placa debe tener SIM, antena y un cable USB de datos. En el ensayo se identificó el puerto **SimTech HS-USB AT Port, COM6**; puede cambiar en otro equipo.
 
@@ -90,9 +94,11 @@ py sms_mock.py --enviar --puerto COM6 --destino "+CODIGOPAISNUMERO" --red lte --
 | `--red actual` | Predeterminada: conserva la preferencia que ya tiene el módem. |
 | `--red auto` | Solicita selección automática entre las tecnologías admitidas. |
 | `--red gsm` | Solicita sólo 2G y exige registro y tecnología GSM antes de enviar. |
-| `--red lte` | Solicita sólo 4G y exige registro EPS y tecnología LTE antes de enviar. |
+| `--red lte` | Solicita sólo 4G y exige tecnología LTE y registro compatible con SMS antes de enviar. |
 
 El programa valida la lista de capacidades, escribe el modo sólo si difiere y verifica la lectura. Si una selección estricta no consigue registro compatible dentro del plazo, no solicita el SMS. No cambia silenciosamente a otra generación. Al terminar intenta restaurar la preferencia anterior; si la sesión quedó incierta, deja constancia de la restauración pendiente y no envía más comandos.
+
+También en `actual` y `auto`, el envío exige radio en servicio, operador identificado y registro correspondiente a la tecnología observada. El registro GSM de otra etapa no sustituye al de LTE ni a la inversa. Los estados específicos de SMS se interpretan por dominio; la [referencia técnica](docs/diagramas/referencia_tecnica.md) detalla la política.
 
 La consulta de capacidades se probó físicamente. Los cambios de modo, la restauración y las rutas configurables de datos 2G y 4G se verificaron con puertos simulados. El SMS comercial recibido se envió con la preferencia automática preexistente. [Explicación del programa y los conceptos](docs/sms-program-flow.md)
 
@@ -112,6 +118,9 @@ La consulta de capacidades se probó físicamente. Los cambios de modo, la resta
 | `modem_brco.py` | Consultas comunes, perfiles de datos y pruebas ICMP/HTTP. |
 | `inventario_usb.py` | Inventario de interfaces y puertos, sin abrirlos. |
 | `evidencia.py` | Bitácoras JSONL con fecha y protección de identificadores. |
+| `observacion_celdas.py` | Celda actual y vecinas reportadas por el módem; identidad LTE sin clasificación de autenticidad. |
+| `panel_bridge.py` | Admisión USB, parámetros y registro de ensayos iniciados desde Spring Boot. |
+| `historial_panel.py` | Consulta paginada de ensayos finalizados y detalle por identificador. |
 | `test_*.py` | Pruebas offline con puertos simulados; nunca envían SMS reales. |
 
 Desde la carpeta de la placa:
@@ -120,9 +129,11 @@ Desde la carpeta de la placa:
 py -B -m unittest discover -v
 ```
 
-Esta rama supera **40 pruebas offline**. Cubren precedencia de opciones, validación previa a abrir el USB, propagación de tiempos y carga, portadores 2G y 4G, respuesta HTTP, integridad de mensajes y restauración de ajustes. [Resultado de la verificación de esta copia](evidence/software-validation.json)
+La rama `visualPanel` supera **116 pruebas offline**: 69 del controlador y 47 del panel. Cubren admisión USB, historial paginado persistente, navegación durante un ensayo, ejecución única, incertidumbre, velocidades admitidas, observación continua de celdas y los ensayos SMS/IP. [Verificación actual](evidence/software-validation-visual-panel.json). Se conservan la [verificación histórica de 46 pruebas](evidence/software-validation-functional-v2.json) y la [anterior de 40 pruebas](evidence/software-validation.json).
 
 ## Referencias
+
+La [observación de celdas](docs/observacion-celdas.md) documenta TAI, ECI, nombres y campos ausentes. La [preparación para UART con ESP32](docs/usb-uart-esp32.md) explica las velocidades del selector y el alcance del ensayo USB.
 
 - [Manual de la placa BK-A7670SA-MASA](https://www.and-global.com/static/upload/file/20250609/1749462636708107.pdf): conexión USB y futuro uso UART con ESP32.
 - [Manual AT SIMCom A76XX V1.09](https://files.waveshare.com/wiki/A7670E-Cat-1-GNSS-HAT/A76XX_Series_AT_Command_Manual_V1.09.pdf): sección 9.2 para SMS.

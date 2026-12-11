@@ -1,0 +1,15 @@
+{
+  "name": "ohm-visual-panel",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild web/panel.jsx --bundle --minify --legal-comments=eof --loader:.png=file --outdir=dist --entry-names=panel"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

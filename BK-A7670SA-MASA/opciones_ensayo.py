@@ -39,8 +39,8 @@ def perfil_solicitado(o):
     return o.apn_personalizado, Autenticacion(modo, o.usuario_apn, o.clave_apn)
 
 
-def validar_opciones(o):
-    elecciones = {"servicio": ("sms", "ping", "http"), "red": ("actual", "auto", "gsm", "lte"),
+def validar_opciones(o, *, servicios=("sms", "ping", "http")):
+    elecciones = {"servicio": servicios, "red": ("actual", "auto", "gsm", "lte"),
                   "tipo_demo": ("telemetria", "texto", "contador"),
                   "perfil_datos": ("actual", "brco", "movistar", "personalizado"),
                   "autenticacion": ("ninguna", "pap", "chap")}

@@ -2,7 +2,8 @@
 
 # Puerto AT para todos los servicios. None selecciona el único puerto AT SIMCom reconocido. Ejemplo: "COM6".
 PUERTO = None
-# Velocidad del puerto serie en bit/s. La placa se probó a 115200 y usa 8 bits, sin paridad y un bit de parada.
+# Apertura del puerto en baud: 115200 inicial, formato 8N1. No reprograma la UART del módulo.
+# El panel ofrece 9600, 19200, 38400, 57600, 115200, 230400, 460800 y 921600; ver docs/usb-uart-esp32.md.
 BAUDIOS = 115200
 # Directorio local de las bitácoras JSONL. Una ruta relativa se interpreta desde esta carpeta.
 BITACORAS = "bitacoras"

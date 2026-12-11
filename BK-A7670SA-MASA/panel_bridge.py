@@ -1,0 +1,359 @@
+"""Puente local de ensayos USB. Una petición JSON por proceso, eventos JSON por stdout."""
+
+from contextlib import ExitStack, redirect_stdout
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import threading
+import time
+from uuid import UUID
+
+import config
+from ensayo import operar, vista_previa
+from evidencia import Bitacora, proteger
+from modem_brco import identificar_modem
+from opciones_ensayo import Opciones, validar_opciones
+from sms_mock import EnvioIncierto
+from terminal_at import FalloPrueba, TerminalAT
+
+
+PRIVADOS = ("destino_sms", "usuario_apn", "clave_apn")
+BAUDIOS_USB = 115200
+BAUDIOS_PANEL = (9600, 19200, 38400, 57600, BAUDIOS_USB, 230400, 460800, 921600)
+CAMPOS = """puerto baudios servicio red espera_registro tipo_demo secuencia rpm temperatura_c bateria_v
+velocidad_kmh texto_demo destino_sms espera_prompt_sms espera_envio_sms perfil_datos apn_personalizado
+autenticacion usuario_apn clave_apn destino_ping bytes_ping tiempo_ping_ms url_http estado_http
+conexion_http recepcion_http""".split()
+ESTADOS = {0: "passed", 2: "failed", 3: "uncertain"}
+PAUSA_OBSERVACION = 5
+
+
+def duracion_monitor():
+    # La última fotografía puede tardar tres consultas de hasta 10 s, además del cierre.
+    supervisor = int(os.environ.get("PANEL_TIMEOUT_SECONDS", "1200"))
+    return min(900, max(1, supervisor - 35))
+
+
+def escuchar_detencion(entrada, id_ensayo, detener):
+    """Sólo la orden de esta sesión o el cierre de la tubería terminan el monitor."""
+    try:
+        for linea in entrada:
+            try:
+                orden = json.loads(linea)
+            except (ValueError, UnicodeError):
+                continue
+            if orden == {"action": "stop", "id": id_ensayo}:
+                break
+    finally:
+        detener.set()
+
+
+def observar_sesion(at, log, detener, fin):
+    from observacion_celdas import observar_celdas
+    cantidad = 0
+    ultimas = []
+    while not detener.is_set() and time.monotonic() < fin:
+        lectura = observar_celdas(at)
+        ultimas = lectura["cells"]
+        cantidad += 1
+        log.emitir("CELDAS", lectura["detail"], cells=ultimas, observada=ahora())
+        if not at.disponible:
+            return f"Observación finalizada después de {cantidad} lectura(s). " + lectura["detail"], ultimas
+        detener.wait(max(0, min(PAUSA_OBSERVACION, fin - time.monotonic())))
+    motivo = "Observación detenida" if detener.is_set() else "Límite de observación alcanzado"
+    if cantidad == 0:
+        raise FalloPrueba(motivo + " antes de completar la primera lectura.")
+    return f"{motivo}. Lecturas registradas: {cantidad}.", ultimas
+
+
+def valores_iniciales():
+    valores = {clave: getattr(config, clave.upper()) for clave in CAMPOS}
+    valores.update(dict.fromkeys(PRIVADOS, ""))
+    return valores
+
+
+def opciones(valores, ejecutar=False):
+    if not isinstance(valores, dict) or set(valores) - set(CAMPOS):
+        raise ValueError("Hay parámetros desconocidos en el ensayo.")
+    o = Opciones(**(valores_iniciales() | valores), bitacoras=config.BITACORAS, consultar_red=False, ejecutar=ejecutar)
+    usa_apn_privado = o.servicio in ("ping", "http") and o.perfil_datos == "personalizado"
+    if not usa_apn_privado and o.autenticacion in ("pap", "chap") and not (o.usuario_apn or o.clave_apn):
+        # Los secretos del archivo local se omiten en el formulario. Este servicio no los necesita.
+        o.autenticacion = "ninguna"
+    validar_opciones(o, servicios=("sms", "ping", "http", "celdas"))
+    if o.baudios not in BAUDIOS_PANEL:
+        raise ValueError("Selecciona una velocidad del puerto ofrecida por el panel.")
+    if o.servicio == "celdas" and o.red != "actual":
+        raise ValueError("La observación de celdas requiere conservar la selección de red actual.")
+    return o
+
+
+def publicar(objeto):
+    print(json.dumps(objeto, ensure_ascii=True, allow_nan=False), file=sys.__stdout__, flush=True)
+
+
+def ahora():
+    return datetime.now().astimezone().isoformat(timespec="milliseconds")
+
+
+def identificador(valor):
+    if not isinstance(valor, str) or str(UUID(valor)) != valor:
+        raise ValueError("Identificador de ensayo inválido.")
+    return valor
+
+
+def carpeta_panel():
+    return Path(__file__).resolve().parent / config.BITACORAS / "panel"
+
+
+class RegistroPanel(Bitacora):
+    """Conserva las confirmaciones físicas incluso si falla el cierre del puerto."""
+
+    def __init__(self, carpeta, id_ensayo, opciones):
+        super().__init__(carpeta, id_ensayo)
+        self.secretos = tuple(getattr(opciones, clave) for clave in PRIVADOS if getattr(opciones, clave))
+        self.aceptacion = None
+        self.pendiente = None
+        self.advertencias = []
+
+    def emitir(self, evento, detalle, **campos):
+        if evento == "ENVIO_SMS":
+            self.pendiente = "SMS"
+        elif evento == "TX" and detalle.startswith(("AT+CPING=", "AT+HTTPACTION=")):
+            self.pendiente = "ping" if detalle.startswith("AT+CPING=") else "GET"
+        elif evento == "RX" and self.pendiente:
+            rechazo = detalle in ("ERROR", "NO CARRIER", "NO ANSWER", "BUSY", "ABORTED")
+            if rechazo or detalle.startswith(("+CMS ERROR:", "+CME ERROR:")):
+                self.pendiente = None
+            elif self.pendiente == "ping" and re.fullmatch(r"\+CPING:\s*3\s*,.*", detalle):
+                self.pendiente = None
+            elif self.pendiente == "GET" and re.fullmatch(r"\+HTTPACTION:\s*0\s*,\s*\d{3}\s*,\s*\d+", detalle):
+                self.pendiente = None
+        detalle = proteger(detalle)
+        for secreto in self.secretos:
+            detalle = detalle.replace(secreto, "[omitido]")
+        if evento == "SMS_ACEPTADO":
+            self.aceptacion = detalle
+            self.pendiente = None
+        if evento == "RESTAURACION_PENDIENTE":
+            self.advertencias.append(detalle)
+        super().emitir(evento, detalle, **campos)
+        entrada = {"event": evento, "time": campos.get("observada") or ahora(), "detail": detalle}
+        if evento == "APERTURA":
+            entrada["log"] = self.ruta.name
+        if evento == "CELDAS":
+            entrada["cells"] = proteger(campos["cells"])
+        publicar(entrada)
+
+    def terminar(self, codigo, detalle):
+        if codigo and self.aceptacion:
+            codigo, detalle = 0, self.aceptacion + " " + detalle
+        elif codigo == 2 and self.pendiente:
+            codigo = 3
+            detalle += f" La solicitud de {self.pendiente} pudo salir sin confirmación."
+        if self.advertencias:
+            detalle += " " + " ".join(self.advertencias)
+        for secreto in self.secretos:
+            detalle = detalle.replace(secreto, "[omitido]")
+        detalle = proteger(detalle)
+        self.emitir("RESULTADO", detalle, codigo_salida=codigo)
+        return {"status": ESTADOS[codigo], "detail": detalle, "log": self.ruta.name}
+
+
+class ConexionRechazada(Exception):
+    """Fallo de admisión anterior al comienzo del ensayo."""
+
+
+def prueba_fisica(o, id_ensayo, *, detener=None):
+    from configurador import puerto_at, seleccionar, sincronizar
+    from inventario_usb import puertos
+
+    # La bitácora permanece abierta hasta después de cerrar el puerto. La comprobación
+    # del equipo y el ensayo comparten exactamente el mismo handle de pySerial.
+    log = None
+    previos = []
+    codigo = 0
+    celdas = None
+    es_monitor = o.servicio == "celdas"
+    if es_monitor:
+        detener = detener if detener is not None else threading.Event()
+        fin = time.monotonic() + duracion_monitor()
+    with ExitStack() as recursos:
+        try:
+            if es_monitor and detener.is_set():
+                raise ConexionRechazada("Observación detenida antes de abrir el puerto.")
+            nombre = seleccionar(puertos(), o.puerto)
+            with puerto_at(nombre, o.baudios) as puerto:
+                sincronizar(puerto)
+                at = TerminalAT(puerto, lambda e, d, **c: previos.append((e, d, c)))
+                identificar_modem(at)
+                if es_monitor and detener.is_set():
+                    raise ConexionRechazada("Observación detenida antes de iniciar el ensayo.")
+                try:
+                    log = recursos.enter_context(RegistroPanel(carpeta_panel(), id_ensayo, o))
+                except OSError as error:
+                    raise ConexionRechazada("Placa identificada. No se pudo crear la bitácora del ensayo.") from error
+                log.emitir("APERTURA", f"Placa SIMCom A7670 identificada en {nombre} a {o.baudios} bit/s.",
+                           id_ensayo=id_ensayo, servicio=o.servicio, red=o.red)
+                for evento, detalle, campos in previos:
+                    log.emitir(evento, detalle, **campos)
+                at.emitir = log.emitir
+                if es_monitor:
+                    detalle, celdas = observar_sesion(at, log, detener, fin)
+                else:
+                    detalle, _ = operar(at, o)
+        except (FalloPrueba, OSError, KeyboardInterrupt) as error:
+            if log is None:
+                causa = str(error) if isinstance(error, FalloPrueba) else "Revisa el puerto AT, el cable USB y sus permisos."
+                causa = causa.replace("Consulta --list-ports.", "Conecta la placa y pulsa Buscar puertos.")
+                raise ConexionRechazada("No se pudo iniciar el ensayo. " + causa) from error
+            codigo = 3 if isinstance(error, EnvioIncierto) else 2
+            detalle = str(error) if isinstance(error, FalloPrueba) else "Se interrumpió la sesión o el cierre del puerto."
+        log.emitir("CIERRE", "Fin de la sesión del puerto serie.")
+        resultado = log.terminar(codigo, detalle)
+        if celdas is not None:
+            resultado["cells"] = celdas
+        return resultado
+
+
+def leer_ensayo(ruta):
+    """Reconstruye un ensayo identificado y tolera una última línea interrumpida."""
+    fila = None
+    eventos = []
+    aceptacion = None
+    envio = False
+    with ruta.open(encoding="utf-8", errors="replace") as archivo:
+        for linea in archivo:
+            try:
+                p = json.loads(linea)
+                evento, hora, detalle = p["evento"], p["hora"], p["detalle"]
+                if evento == "APERTURA":
+                    fila = dict(id=p["id_ensayo"], service=p["servicio"], red=p["red"], started=hora,
+                                log=ruta.name, events=eventos)
+                if fila is None:
+                    continue
+                eventos.append(dict(event=evento, time=hora, detail=detalle))
+                if len(eventos) > 250:
+                    del eventos[0]
+                if evento == "SMS_ACEPTADO":
+                    aceptacion = detalle
+                if evento == "ENVIO_SMS" or evento == "TX" and detalle.startswith(("AT+CPING=", "AT+HTTPACTION=")):
+                    envio = True
+                if evento == "RESULTADO":
+                    fila.update(status=ESTADOS[p["codigo_salida"]], detail=detalle, finished=hora)
+                if evento == "CELDAS" and isinstance(p.get("cells"), list):
+                    fila["cells"] = p["cells"]
+                    fila["observedAt"] = p.get("observada") or hora
+                    fila["observationCount"] = fila.get("observationCount", 0) + 1
+                    recientes = fila.setdefault("observations", [])
+                    recientes.append(dict(time=fila["observedAt"], detail=detalle, cells=p["cells"]))
+                    if len(recientes) > 20:
+                        del recientes[0]
+            except (ValueError, KeyError, TypeError):
+                continue
+    if fila and "finished" not in fila:
+        estado = "passed" if aceptacion else "uncertain" if envio else "failed"
+        detalle = (aceptacion or "Se interrumpió la sesión.") + " Falta el registro final de cierre."
+        fila.update(status=estado, detail=detalle, finished=eventos[-1]["time"])
+    return fila
+
+
+def historial():
+    filas = []
+    for ruta in sorted(carpeta_panel().glob("*.jsonl"), reverse=True):
+        fila = leer_ensayo(ruta)
+        if fila:
+            filas.append(fila)
+            if len(filas) == 20:
+                break
+    return {"history": filas}
+
+
+def completar_log(peticion):
+    # El supervisor llama después de terminar el hijo del ensayo. Una segunda llamada es inocua.
+    id_ensayo = identificador(peticion["id"])
+    codigo = {estado: valor for valor, estado in ESTADOS.items()}[peticion["status"]]
+    ruta = next(carpeta_panel().glob(f"*_{id_ensayo}.jsonl"), None)
+    if ruta is None:
+        raise OSError("Falta el archivo del ensayo iniciado.")
+    fila = leer_ensayo(ruta)
+    if fila and not any(e["event"] == "RESULTADO" for e in fila["events"]):
+        with ruta.open("rb+") as archivo:
+            registro = dict(hora=ahora(), evento="RESULTADO", detalle=proteger(peticion["detail"]), codigo_salida=codigo)
+            archivo.seek(-1, os.SEEK_END)
+            if archivo.read(1) != b"\n":
+                archivo.write(b"\n")
+            archivo.write((json.dumps(registro, ensure_ascii=False) + "\n").encode("utf-8"))
+    return {}
+
+
+def atender(peticion, *, detener=None):
+    accion = peticion["action"]
+    if "mode" in peticion:
+        raise ValueError("Parámetro de ensayo desconocido.")
+    if accion == "defaults":
+        iniciales = valores_iniciales()
+        if type(iniciales["baudios"]) is not int or iniciales["baudios"] not in BAUDIOS_PANEL:
+            admitidas = ", ".join(map(str, BAUDIOS_PANEL))
+            raise ValueError(f"Corrige BAUDIOS en config.py. Las velocidades del panel son {admitidas}.")
+        return {"options": iniciales, "baudRates": list(BAUDIOS_PANEL)}
+    if accion == "ports":
+        from inventario_usb import puertos
+        return {"ports": puertos()}
+    if accion == "history":
+        return historial()
+    if accion in ("history_page", "history_detail"):
+        from historial_panel import listar_historial, obtener_ensayo
+        activo = peticion.get("activeId")
+        if accion == "history_page":
+            return listar_historial(carpeta_panel(), leer_ensayo, peticion["page"], peticion["size"], activo)
+        return obtener_ensayo(carpeta_panel(), leer_ensayo, identificador(peticion["id"]), activo)
+    if accion == "finish":
+        return completar_log(peticion)
+    if accion not in ("preview", "run"):
+        raise ValueError("Acción de ensayo desconocida.")
+    o = opciones(peticion["options"], ejecutar=accion == "run")
+    if accion == "preview":
+        listo = o.servicio != "sms" or bool(o.destino_sms)
+        previa = vista_previa(o) if o.servicio != "celdas" else (
+            f"Monitor de celdas en el puerto {o.puerto or 'automático'}, {o.baudios} baud. "
+            f"Pausa de {PAUSA_OBSERVACION} s después de cada lectura. Se inician lecturas durante un máximo "
+            f"de {duracion_monitor()} s. Al detener, se completa la lectura pendiente (hasta 30 s).")
+        return {"preview": previa, "executable": listo,
+                "reason": "" if listo else "Introduce el número autorizado para ejecutar este SMS.",
+                "options": {clave: getattr(o, clave) for clave in CAMPOS if clave not in PRIVADOS}}
+    return prueba_fisica(o, identificador(peticion["id"]), detener=detener)
+
+
+def main():
+    try:
+        # Un lector sin búfer evita consumir anticipadamente el stop junto a la primera línea.
+        entrada = open(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
+        peticion = json.loads(entrada.readline())
+        if not isinstance(peticion, dict):
+            raise ValueError("Se requiere una orden JSON.")
+        detener = None
+        valores = peticion.get("options")
+        if peticion.get("action") == "run" and isinstance(valores, dict) and valores.get("servicio") == "celdas":
+            detener = threading.Event()
+            threading.Thread(target=escuchar_detencion, args=(entrada, peticion.get("id"), detener), daemon=True).start()
+        with open(os.devnull, "w") as silencio, redirect_stdout(silencio):
+            publicar({"result": atender(peticion, detener=detener)})
+    except FileNotFoundError:
+        publicar({"error": "Ensayo no encontrado.", "code": 404})
+    except (SystemExit, ModuleNotFoundError):
+        publicar({"error": "Instala pySerial en el intérprete usado por el panel.", "code": 503})
+    except ConexionRechazada as error:
+        publicar({"error": str(error), "code": 422})
+    except (KeyError, ValueError, TypeError, OverflowError) as error:
+        detalle = str(error) if isinstance(error, ValueError) and not isinstance(error, json.JSONDecodeError) else ""
+        publicar({"error": detalle or "Parámetros del ensayo inválidos.", "code": 400})
+    except Exception:
+        publicar({"error": "El controlador terminó sin un resultado verificable.", "code": 502})
+
+
+if __name__ == "__main__":
+    main()

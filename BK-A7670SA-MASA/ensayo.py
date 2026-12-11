@@ -23,6 +23,21 @@ def vista_previa(o):
     return f"{cabecera} Perfil de datos {o.perfil_datos}. {accion}"
 
 
+def operar(at, o):
+    """Ejecuta el servicio sobre la sesión AT ya abierta y entrega su resultado y referencia SMS."""
+    if o.consultar_red:
+        identificar_modem(at)
+        consultar_preferencia(at)
+        radio(at)
+        return "Consulta de generación completada.", None
+    if o.servicio == "sms":
+        referencia = enviar_desde_modem(at, o.destino_sms, o.muestra, red=o.red,
+                                       espera_registro=o.espera_registro, espera_prompt=o.espera_prompt_sms,
+                                       espera_envio=o.espera_envio_sms)
+        return f"SMS aceptado por la red, referencia {referencia}. Recepción pendiente de confirmar.", referencia
+    return ejecutar_datos(at, o), None
+
+
 def abrir_y_ejecutar(o):
     # La vista previa se puede usar incluso sin pySerial ni controlador USB instalado.
     from configurador import puerto_at, seleccionar, sincronizar
@@ -39,18 +54,7 @@ def abrir_y_ejecutar(o):
                 log.emitir("APERTURA", f"{nombre} a {o.baudios} bit/s, 8N1.")
                 sincronizar(puerto)
                 at = TerminalAT(puerto, log.emitir)
-                if o.consultar_red:
-                    identificar_modem(at)
-                    consultar_preferencia(at)
-                    radio(at)
-                    resultado = "Consulta de generación completada."
-                elif o.servicio == "sms":
-                    referencia = enviar_desde_modem(at, o.destino_sms, o.muestra, red=o.red,
-                                                   espera_registro=o.espera_registro, espera_prompt=o.espera_prompt_sms,
-                                                   espera_envio=o.espera_envio_sms)
-                    resultado = f"SMS aceptado por la red, referencia {referencia}. Recepción pendiente de confirmar."
-                else:
-                    resultado = ejecutar_datos(at, o)
+                resultado, referencia = operar(at, o)
         except (FalloPrueba, OSError, KeyboardInterrupt) as error:
             if referencia is not None:
                 resultado = f"SMS aceptado por la red, referencia {referencia}. Falló el cierre del puerto."

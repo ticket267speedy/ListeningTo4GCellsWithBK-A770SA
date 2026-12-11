@@ -1,0 +1,36 @@
+{
+  "date_local": "2026-12-10",
+  "branch": "visualPanel",
+  "hardware_transmission_performed": false,
+  "controller_tests": {"command": ".venv/Scripts/python.exe -B -m unittest discover -s BK-A7670SA-MASA -q", "passed": 69},
+  "panel_tests": {"command": ".venv/Scripts/python.exe -B -m unittest discover -s visual-panel/tests -q", "passed": 47},
+  "react_dom_checks": {"service_and_error_states": 8, "baud_selector": 4, "additional_checks": ["Conditional history access", "History and detail navigation preserve the active trial", "Stop during admission", "Double stop sends one request"]},
+  "build": {"backend": "Spring Boot 3.5.16 / Java 17", "frontend": "React", "artifact": "visual-panel/target/visual-panel.jar"},
+  "integration": [
+    "Same serial handle from board identification through trial completion",
+    "No JSONL or history before USB board admission",
+    "GSM ping, LTE HTTP and cell observation through byte fixtures",
+    "Cell observations and completed trials restored from JSONL",
+    "Single-use preview, single active trial, finite deadlines and uncertain transmission outcomes",
+    "Unsupported cell query keeps a partial observation; reboot and timeout remain failures",
+    "Baudrate 115201 rejected before USB access",
+    "Continuous cell snapshots use one admitted handle and JSONL session",
+    "Cooperative stop respects the active session ID and works before process attachment",
+    "Five-second pause follows each completed snapshot; stopping interrupts the pause",
+    "Paginated history reads all persisted trials and excludes the active session",
+    "Successful trials older than the latest twenty enable history access"
+  ],
+  "browser": {
+    "address": "http://127.0.0.1:8765",
+    "serial_inventory": "No SIMCom AT port detected during final check",
+    "observed": ["OHM palette and logo", "Discrete baud selector", "GUI connection error", "History stayed empty after failed admission", "History access hidden without a successful trial", "Returned to idle"],
+    "screenshot": "docs/visual-panel.jpg"
+  },
+  "isolated_browser_verification": {
+    "data": "Disposable test fixtures; not physical radio measurements or production history",
+    "observed": ["History access below the activity indicator", "25 persisted trials over three pages", "An old successful trial enabled access beyond the latest twenty", "Historical detail retained results", "Active session ID unchanged while navigating and snapshot count increased from 48 to 81", "Stopping then navigating away preserved the completed result with 87 snapshots", "Returning to trials showed the final result and idle indicator"],
+    "header_screenshot": "docs/historial-acceso-verificacion.jpg"
+  },
+  "diagrams": {"pages": 17, "subroutines": 15, "nodes": 320, "edges": 333, "issues": 0, "report": "docs/diagramas/validacion_trazado.json"},
+  "limits": ["Cell query support on the installed modem firmware remains unverified", "No UART link to ESP32 tested", "Cell identities do not establish station authenticity"]
+}

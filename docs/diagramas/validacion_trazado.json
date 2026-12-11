@@ -1,0 +1,231 @@
+{
+  "pages": 17,
+  "nodes": 320,
+  "edges": 333,
+  "orthogonal_segments": 414,
+  "issues": [],
+  "subroutines": {
+    "count": 15,
+    "pages": [
+      {
+        "page": "02",
+        "name": "Definir ensayo",
+        "entry": "D01",
+        "returns": [
+          {
+            "id": "RET_02",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "03",
+        "name": "Preparar equipo",
+        "entry": "E01",
+        "returns": [
+          {
+            "id": "RET_03",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "04",
+        "name": "Seleccionar tecnología",
+        "entry": "R01",
+        "returns": [
+          {
+            "id": "RET_04",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "05",
+        "name": "Probar mensajería",
+        "entry": "S01",
+        "returns": [
+          {
+            "id": "RET_05",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "06",
+        "name": "Probar datos móviles",
+        "entry": "N01",
+        "returns": [
+          {
+            "id": "RET_06",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "07",
+        "name": "Obtener servicio celular",
+        "entry": "C01",
+        "returns": [
+          {
+            "id": "RET_07",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "08",
+        "name": "Transmitir una muestra SMS",
+        "entry": "T01",
+        "returns": [
+          {
+            "id": "RET_08",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "09",
+        "name": "Preparar perfil de datos",
+        "entry": "A01",
+        "returns": [
+          {
+            "id": "RET_09",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "10",
+        "name": "Comprobar conexión de datos",
+        "entry": "B01",
+        "returns": [
+          {
+            "id": "RET_10",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "11",
+        "name": "Comprobar eco IP",
+        "entry": "I01",
+        "returns": [
+          {
+            "id": "RET_11",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "12",
+        "name": "Comprobar respuesta HTTP",
+        "entry": "H01",
+        "returns": [
+          {
+            "id": "RET_12",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "13",
+        "name": "Finalizar ensayo",
+        "entry": "F01",
+        "returns": [
+          {
+            "id": "RET_13",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "14",
+        "name": "Realizar un ensayo",
+        "entry": "P01",
+        "returns": [
+          {
+            "id": "P09",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "15",
+        "name": "Observar celdas actuales",
+        "entry": "O01",
+        "returns": [
+          {
+            "id": "RET_15",
+            "result": "Resultado de la subrutina"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      },
+      {
+        "page": "16",
+        "name": "Observar celdas continuamente",
+        "entry": "M01",
+        "returns": [
+          {
+            "id": "RET_16",
+            "result": "Resultado de la sesión"
+          }
+        ],
+        "all_nodes_reachable": true,
+        "all_nodes_have_return_path": true
+      }
+    ],
+    "issues": []
+  },
+  "text_issues": [],
+  "version": "Procedimiento funcional v5",
+  "date": "2026-12-10",
+  "images": [
+    "00_procedimiento_de_ensayo_celular.png",
+    "01_operar_banco_de_pruebas.png",
+    "02_definir_ensayo.png",
+    "03_preparar_equipo.png",
+    "04_seleccionar_tecnologia.png",
+    "05_probar_mensajeria.png",
+    "06_probar_datos_moviles.png",
+    "07_obtener_servicio_celular.png",
+    "08_transmitir_una_muestra_sms.png",
+    "09_preparar_perfil_de_datos.png",
+    "10_comprobar_conexion_de_datos.png",
+    "11_comprobar_eco_ip.png",
+    "12_comprobar_respuesta_http.png",
+    "13_finalizar_ensayo.png",
+    "14_realizar_un_ensayo.png",
+    "15_observar_celdas_actuales.png",
+    "16_observar_celdas_continuamente.png"
+  ],
+  "passed": true
+}

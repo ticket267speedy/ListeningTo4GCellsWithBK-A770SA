@@ -9,3 +9,8 @@ venv/
 *.exe
 *.7z
 *.zip
+node_modules/
+target/
+visual-panel/dist/
+visual-panel/runtime/
+visual-panel/.runtime/
