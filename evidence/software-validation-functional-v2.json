@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-09",
+  "timezone": "America/Bogota",
+  "base_commit": "23231dcd25a814770f000bc0a784574426d3738b",
+  "local_changes": true,
+  "command": "python -B -m unittest discover -v",
+  "working_directory": "BK-A7670SA-MASA",
+  "tests_run": 46,
+  "failures": 0,
+  "errors": 0,
+  "reported_duration_seconds": 0.203,
+  "result": "OK",
+  "hardware_accessed": false,
+  "cellular_traffic_sent": false,
+  "added_regressions": 6,
+  "changed_program_files": [
+    "BK-A7670SA-MASA/sms_mock.py",
+    "BK-A7670SA-MASA/test_sms_mock.py"
+  ],
+  "scope": "Offline regression verification of SMS availability classification and the existing test suite; not a new physical network validation.",
+  "source_hash_manifest": "../docs/diagramas/fuentes_documentadas.json"
+}

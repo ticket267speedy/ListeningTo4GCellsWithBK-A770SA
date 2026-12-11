@@ -10,6 +10,10 @@ import red_celular
 from terminal_at import FalloPrueba, TerminalAT
 
 
+GSM_EN_LINEA = (("GSM", "Online"), ("0", "2", "00101", "3"))
+LTE_EN_LINEA = (("LTE", "Online"), ("0", "2", "00101", "7"))
+
+
 class PuertoSMS:
     def __init__(self, prompt, respuesta):
         self.prompt = prompt
@@ -47,6 +51,25 @@ class PruebasSMS(unittest.TestCase):
 
     def enviar(self, at):
         return sms_mock.enviar_una_vez(at, self.destino, self.texto, espera_prompt=0.025, espera_envio=0.025)
+
+    @contextlib.contextmanager
+    def registro_simulado(self, cs, eps, *lecturas_radio):
+        """Simula cada observación y avanza el reloj sólo cuando se pide una pausa."""
+        at = Mock(disponible=True)
+        at.dato.return_value = f"+CREG: 0,{cs}"
+        reloj = Mock()
+        reloj.monotonic.return_value = 0
+
+        def avanzar(segundos):
+            reloj.monotonic.return_value += segundos
+
+        reloj.sleep.side_effect = avanzar
+        formato = {"CMGF": "1", "CSCS": '"GSM"', "CSMP": "17,167,0,0"}
+        with patch.object(sms_mock, "time", reloj), patch.object(sms_mock, "registro", return_value=eps), \
+                patch.object(sms_mock, "radio", side_effect=lecturas_radio), \
+                patch.object(sms_mock, "opciones_texto", return_value=formato), \
+                patch.object(sms_mock, "enviar_una_vez", return_value=41) as envio:
+            yield at, envio, reloj.sleep
 
     def test_prompt_fragmentado_referencia_y_ok(self):
         at = self.terminal(b"\r\n+CMGS: 41\r\nOK\r\n")
@@ -114,6 +137,60 @@ class PruebasSMS(unittest.TestCase):
         with patch.object(sms_mock, "registro", return_value=3), self.assertRaisesRegex(FalloPrueba, "rechazó"):
             sms_mock.esperar_servicio_sms(at, 1)
         at.orden.assert_not_called()
+
+    def test_sms_exige_radio_en_linea_operador_y_acceso_coherentes(self):
+        casos = [
+            ("actual", (("NO SERVICE", "Online"), ("0",))),
+            ("auto", (("GSM", "Low Power Mode"), GSM_EN_LINEA[1])),
+            ("auto", (GSM_EN_LINEA[0], LTE_EN_LINEA[1])),
+            ("gsm", (GSM_EN_LINEA[0], ("0", "2", "", "3"))),
+            ("lte", (LTE_EN_LINEA[0], ("0", "2", "", "7"))),
+        ]
+        for red, observacion in casos:
+            with self.subTest(red=red, observacion=observacion), self.registro_simulado(1, 1, observacion) as (at, envio, pausa):
+                with self.assertRaisesRegex(FalloPrueba, "Sin registro"):
+                    sms_mock.enviar_con_formato(at, self.destino, self.texto, 1, red)
+                envio.assert_not_called()
+                pausa.assert_called_once_with(1)
+
+    def test_sms_auto_y_actual_no_usan_el_registro_de_otra_tecnologia(self):
+        for red in ("actual", "auto"):
+            for cs, eps, observacion in ((0, 1, GSM_EN_LINEA), (1, 0, LTE_EN_LINEA)):
+                with self.subTest(red=red, cs=cs, eps=eps), self.registro_simulado(cs, eps, observacion) as (at, envio, _):
+                    with self.assertRaisesRegex(FalloPrueba, "Sin registro"):
+                        sms_mock.enviar_con_formato(at, self.destino, self.texto, 1, red)
+                    envio.assert_not_called()
+
+    def test_creg_solo_sms_en_lte_permite_enviar_sin_esperar_datos_eps(self):
+        for cs in (6, 7):
+            for eps in (0, 2, 4):
+                with self.subTest(cs=cs, eps=eps), self.registro_simulado(cs, eps, LTE_EN_LINEA) as (at, envio, pausa):
+                    self.assertEqual(sms_mock.enviar_con_formato(at, self.destino, self.texto, 1, "lte"), 41)
+                    envio.assert_called_once()
+                    pausa.assert_not_called()
+
+    def test_estados_no_admitidos_o_de_emergencia_no_autorizan_cmgs(self):
+        for estado in (6, 7, 9, 10, 11):
+            for red, cs, eps, observacion in (("gsm", estado, 0, GSM_EN_LINEA), ("lte", 6, estado, LTE_EN_LINEA)):
+                with self.subTest(red=red, cs=cs, eps=eps), self.registro_simulado(cs, eps, observacion) as (at, envio, _):
+                    with self.assertRaisesRegex(FalloPrueba, "Sin registro"):
+                        sms_mock.enviar_con_formato(at, self.destino, self.texto, 1, red)
+                    envio.assert_not_called()
+
+    def test_rechazo_del_dominio_relevante_detiene_antes_de_cmgs_sin_pausa(self):
+        for red, cs, eps, observacion in (("actual", 3, 1, GSM_EN_LINEA), ("auto", 5, 3, LTE_EN_LINEA),
+                                         ("lte", 6, 3, LTE_EN_LINEA)):
+            with self.subTest(red=red), self.registro_simulado(cs, eps, observacion) as (at, envio, pausa):
+                with self.assertRaisesRegex(FalloPrueba, "rechazó"):
+                    sms_mock.enviar_con_formato(at, self.destino, self.texto, 1, red)
+                envio.assert_not_called()
+                pausa.assert_not_called()
+
+    def test_sms_espera_que_la_radio_coincida_con_el_registro_y_envia_una_vez(self):
+        with self.registro_simulado(0, 1, GSM_EN_LINEA, LTE_EN_LINEA) as (at, envio, pausa):
+            self.assertEqual(sms_mock.enviar_con_formato(at, self.destino, self.texto, 6, "actual"), 41)
+            pausa.assert_called_once_with(5)
+            envio.assert_called_once()
 
     def test_red_actual_y_modo_ya_seleccionado_no_reescriben_cnmp(self):
         at = Mock(disponible=True)

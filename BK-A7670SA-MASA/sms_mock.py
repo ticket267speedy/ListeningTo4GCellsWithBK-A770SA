@@ -110,32 +110,54 @@ def opciones_texto(at):
 
 
 def coincide_tecnologia(red, sistema, operador):
-    """Contrasta la tecnología de CPSI con el modo solicitado y el AcT de COPS."""
-    if red in ("actual", "auto"):
-        return True
+    """Exige una tecnología en servicio y contrasta CPSI, operador y AcT de COPS."""
+    if len(sistema) < 2 or len(operador) < 4 or not operador[2].strip():
+        return False
+    observada = sistema[0].lower()
     tipos_acceso = {"gsm": ("0", "1", "3"), "lte": ("7",)}
-    return (sistema[0].lower() == red and sistema[1].lower() == "online" and
-            len(operador) >= 4 and operador[3] in tipos_acceso[red])
+    return (sistema[1].lower() == "online" and operador[3] in tipos_acceso.get(observada, ())
+            and (red in ("actual", "auto") or red == observada))
+
+
+def clasificar_servicio_sms(seleccion_radio, estado_radio, operador, registro_gsm, registro_lte):
+    """Devuelve disponible, pendiente o rechazado para una observación de radio y registro."""
+    if not coincide_tecnologia(seleccion_radio, estado_radio, operador):
+        return "pendiente"
+    tecnologia_lte = estado_radio[0].lower() == "lte"
+    registro_observado = registro_lte if tecnologia_lte else registro_gsm
+    if registro_observado == 3:
+        return "rechazado"
+    if registro_observado in (1, 5):
+        return "disponible"
+    # Manual A76XX V1.09, §§4.2.1 y 5.2.2: el registro «sólo SMS» 6/7 se
+    # informa en CREG para E-UTRAN. Aquí EPS aún puede estar en 0, 2 o 4.
+    if tecnologia_lte and registro_gsm in (6, 7) and registro_lte in (0, 2, 4):
+        return "disponible"
+    return "pendiente"
 
 
 def esperar_servicio_sms(at, segundos, red="actual"):
     """Espera registro en la tecnología solicitada. Un cambio de CNMP puede llevar tiempo."""
-    registrados = {1, 5, 6, 7, 9, 10}
     limite = time.monotonic() + segundos
     while time.monotonic() < limite:
         plazo = min(10, limite - time.monotonic())
-        cs = int(campos(at.dato("AT+CREG?", REGISTRO.replace("CEREG", "CREG"), segundos=plazo))[1])
+        registro_gsm = int(campos(at.dato("AT+CREG?", REGISTRO.replace("CEREG", "CREG"), segundos=plazo))[1])
         if time.monotonic() >= limite:
             break
-        eps = registro(at, min(10, limite - time.monotonic()))
-        estados = {"gsm": {cs}, "lte": {eps}}.get(red, {cs, eps})
-        if estados & registrados:
+        registro_lte = registro(at, min(10, limite - time.monotonic()))
+        # Con modo fijo ya conocemos el dominio de un rechazo. En modo libre
+        # el rechazo de ambos dominios también permite terminar sin más consultas.
+        registro_solicitado = {"gsm": registro_gsm, "lte": registro_lte}.get(red)
+        if registro_gsm == registro_lte == 3 or registro_solicitado == 3:
+            estado_servicio = "rechazado"
+        else:
             sistema, operador = radio(at, limite=limite)
-            if coincide_tecnologia(red, sistema, operador):
-                at.emitir("REGISTRO", f"Servicio celular antes de CMGS. CREG={cs}, CEREG={eps}, red {sistema[0]}.",
-                          cs=cs, eps=eps, solicitada=red, observada=sistema[0])
+            estado_servicio = clasificar_servicio_sms(red, sistema, operador, registro_gsm, registro_lte)
+            if estado_servicio == "disponible":
+                at.emitir("REGISTRO", f"Servicio celular antes de CMGS. CREG={registro_gsm}, CEREG={registro_lte}, red {sistema[0]}.",
+                          cs=registro_gsm, eps=registro_lte, solicitada=red, observada=sistema[0])
                 return
-        if estados == {3}:
+        if estado_servicio == "rechazado":
             raise FalloPrueba("La red rechazó el registro solicitado. El SMS no se solicitó.")
         time.sleep(max(0, min(5, limite - time.monotonic())))
     raise FalloPrueba(f"Sin registro celular compatible con la selección {red} en {segundos} s.")
