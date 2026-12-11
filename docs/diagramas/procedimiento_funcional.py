@@ -7,25 +7,6 @@ Los conectores R y V continúan dentro de su hoja; no devuelven al llamador.
 
 def definir(page):
 
-    # 00 Procedimiento de ensayo celular
-    p = page('00', 'Procedimiento de ensayo celular',
-             'Una prueba de mensajería o conectividad con SIM BRCO.',
-             'OHM · BK-A7670SA-MASA · Acciones del sistema y decisiones del ensayo')
-    p.n('L01', 'INICIO / FIN\nFlujo principal', 70, 240, 'term', 500, 100)
-    p.n('L02', 'Acción del sistema\nVerbo + objeto + resultado', 70, 800, 'process', 500, 130)
-    p.n('L03', 'Subrutina: procedimiento definido aparte\nLa referencia [NN] señala su hoja', 70, 1010, 'sub', 500, 130)
-    p.n('L04', '¿Se cumple una condición\ndel ensayo?', 70, 1220, 'decision', 500, 220)
-    p.n('L05', 'Esperar hasta 5 s\nPausa real, acotada por el tiempo restante', 70, 1530, 'wait', 500, 130)
-    p.n('L06', 'Esperar confirmación hasta 10 s\nContinuar antes si llega', 70, 1740, 'wait', 500, 130)
-    p.n('L07', 'Conservar causa y estado del fallo\nContinuar hacia limpieza o RETORNAR', 70, 1950, 'error', 500, 130)
-    p.n('L08', 'ÍNDICE DE PROCEDIMIENTOS\n01 Realizar ensayo\n02 Definir ensayo\n03 Preparar equipo\n04 Seleccionar tecnología\n05 Probar mensajería\n06 Probar datos móviles\n07 Obtener servicio celular\n08 Transmitir una muestra SMS\n09 Preparar perfil de datos\n10 Comprobar conexión de datos\n11 Comprobar eco IP\n12 Comprobar respuesta HTTP\n13 Finalizar ensayo', 700, 240, 'note', 900, 620)
-    p.n('L09', 'CONTRATO DE LAS SUBRUTINAS\nCada hoja comienza con el nombre exacto de su subrutina.\nCada subrutina tiene un único bloque RETORNAR.\nLos rectángulos asignan o conservan el resultado antes de retornar.\nLas cajas rojas preparan el fallo; no implican retorno.\nSi procede limpiar, se completa esa ruta antes de la salida común.\nLos resultados confluyen en puntos y entran por arriba a RETORNAR.\nSólo los bloques de doble barra llaman a otra hoja.\nLas flechas entran por el centro superior de cada bloque.\nUn punto negro une caminos; no es una acción ni una decisión.', 700, 960, 'note', 900, 440)
-    p.n('L10', 'ALCANCE\nUna invocación ejecuta un ensayo y termina; no hay vigilancia permanente.\nLa vista previa y la consulta técnica son herramientas auxiliares.\nLos avisos del módem se atienden durante lecturas; no son ISR de hardware.\nUn resultado SMS incierto nunca autoriza un reenvío automático.\nRestaurar ajustes no cambia una transmisión ya confirmada.\nEl APN permanece guardado; no es un ajuste temporal.\nLos comandos y su relación con el código están en la referencia técnica.', 700, 1460, 'note', 900, 350)
-    p.n('L11', 'R', 70, 2190, 'connector', 60, 60)
-    p.n('L12', 'Los conectores con la misma letra continúan dentro de la misma hoja.\nB: volver a esperar otra orden sin repetir el ensayo anterior.\nR: repetir la observación de servicio sin reiniciar el plazo.\nM: repetir una lectura de celdas conservando el plazo de la sesión.\nV: llevar el resultado de un perfil conservado a la salida común.\nLos círculos B, R, M y V no son retornos de subrutina.', 180, 2160, 'note', 1420, 220)
-    p.n('L13', 'Preparar equipo', 70, 420, 'entry', 500, 100)
-    p.n('L14', 'RETORNAR\nResultado de la subrutina', 70, 600, 'return', 500, 110)
-
     # 14 Realizar un ensayo
     p = page('14', 'Realizar un ensayo',
              'Entrada: servicio y opciones. Salida: resultado, admisión y evidencia disponible.',

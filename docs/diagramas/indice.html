@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Índice de flujos · OHM Formula Racing</title>
+<style>
+:root { color-scheme: light; font: 100%/1.5 system-ui, sans-serif; color: #13243c; background: white; }
+* { box-sizing: border-box; }
+body { margin: 0; border-top: 5px solid #bc293c; }
+main { width: min(100% - 2rem, 57rem); margin: 0 auto; padding: 2.5rem 0; }
+h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.14; margin: .5rem 0; }
+p { margin: .5rem 0 1rem; }
+a { color: #184f7a; text-underline-offset: .16em; }
+a:focus-visible { outline: 3px solid #994114; outline-offset: 3px; }
+nav { display: flex; gap: .6rem 1.4rem; flex-wrap: wrap; margin: 1rem 0; }
+ol { list-style: none; padding: 0; margin: 1.6rem 0; border-top: 1px solid #ccd4df; }
+li { border-bottom: 1px solid #ccd4df; }
+li a { display: grid; grid-template-columns: 2.3rem 1fr; gap: .5rem; padding: .8rem .3rem; text-decoration: none; }
+li a:hover { background: #f0f5f9; }
+li a:hover strong { text-decoration: underline; }
+li strong { display: block; }
+.num { font: 600 .9rem/1.65 ui-monospace, monospace; color: #56657a; }
+.resumen { display: block; color: #344660; font-size: .93rem; }
+.hoja { width: min(100% - 2rem, 85rem); }
+figure { margin: 1.3rem 0; }
+img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body><main class="">
+<h1>Índice de flujos</h1>
+<p>Procedimiento de ensayo celular de la BK-A7670SA-MASA.</p>
+<nav aria-label="Documentación"><a href="testing_brco.drawio" download>Descargar documento editable</a>
+<a href="guia_testing_brco.md">Guía del procedimiento</a></nav>
+<ol><li><a href="hojas/01.html"><span class="num">01</span><span><strong>Operar banco de pruebas</strong><span class="resumen">Atiende las órdenes del operador y vuelve a espera cuando termina cada ensayo.</span></span></a></li>
+<li><a href="hojas/02.html"><span class="num">02</span><span><strong>Definir ensayo</strong><span class="resumen">Valida el servicio, la red, los parámetros y los plazos elegidos.</span></span></a></li>
+<li><a href="hojas/03.html"><span class="num">03</span><span><strong>Preparar equipo</strong><span class="resumen">Abre el puerto AT, identifica la placa e inicia la bitácora del ensayo admitido.</span></span></a></li>
+<li><a href="hojas/04.html"><span class="num">04</span><span><strong>Seleccionar tecnología</strong><span class="resumen">Comprueba las tecnologías admitidas y aplica la preferencia de radio elegida.</span></span></a></li>
+<li><a href="hojas/05.html"><span class="num">05</span><span><strong>Probar mensajería</strong><span class="resumen">Prepara el formato SMS, prueba el envío e intenta restaurar los ajustes anteriores.</span></span></a></li>
+<li><a href="hojas/06.html"><span class="num">06</span><span><strong>Probar datos móviles</strong><span class="resumen">Ejecuta un ping o un GET y comprueba la conexión móvil antes y después del tráfico.</span></span></a></li>
+<li><a href="hojas/07.html"><span class="num">07</span><span><strong>Obtener servicio celular</strong><span class="resumen">Contrasta tecnología, operador y registro hasta confirmar el servicio o agotar el plazo.</span></span></a></li>
+<li><a href="hojas/08.html"><span class="num">08</span><span><strong>Transmitir una muestra SMS</strong><span class="resumen">Solicita un único envío y distingue aceptación, rechazo y confirmación incierta.</span></span></a></li>
+<li><a href="hojas/09.html"><span class="num">09</span><span><strong>Preparar perfil de datos</strong><span class="resumen">Comprueba el APN y la autenticación del perfil y aplica los cambios solicitados.</span></span></a></li>
+<li><a href="hojas/10.html"><span class="num">10</span><span><strong>Comprobar conexión de datos</strong><span class="resumen">Comprueba la conexión al servicio de paquetes, el contexto activo y su dirección IPv4.</span></span></a></li>
+<li><a href="hojas/11.html"><span class="num">11</span><span><strong>Comprobar eco IP</strong><span class="resumen">Envía un eco ICMP y verifica el destino, el tamaño de la respuesta y el tiempo de ida y vuelta.</span></span></a></li>
+<li><a href="hojas/12.html"><span class="num">12</span><span><strong>Comprobar respuesta HTTP</strong><span class="resumen">Solicita un GET HTTP y comprueba el estado y la longitud de la respuesta.</span></span></a></li>
+<li><a href="hojas/13.html"><span class="num">13</span><span><strong>Finalizar ensayo</strong><span class="resumen">Cierra la sesión y registra el resultado y los ajustes que quedan por restaurar.</span></span></a></li>
+<li><a href="hojas/14.html"><span class="num">14</span><span><strong>Realizar un ensayo</strong><span class="resumen">Coordina la admisión de la placa, el servicio elegido y el cierre de un ensayo.</span></span></a></li>
+<li><a href="hojas/15.html"><span class="num">15</span><span><strong>Observar celdas actuales</strong><span class="resumen">Lee la celda y el operador actuales, y las celdas vecinas disponibles en LTE.</span></span></a></li>
+<li><a href="hojas/16.html"><span class="num">16</span><span><strong>Observar celdas continuamente</strong><span class="resumen">Repite las lecturas en una sola sesión hasta la orden de parada, el límite de tiempo o un fallo.</span></span></a></li></ol>
+</main></body>
+</html>

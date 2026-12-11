@@ -1,10 +1,12 @@
 # Diagramas del banco de pruebas
 
-[Abrir el documento editable](testing_brco.drawio). Cada imagen corresponde a una hoja independiente.
+[Elegir un flujo en el índice](indice.md) · [Índice navegable local](indice.html) · [Documento editable](testing_brco.drawio).
 
-## 00 · Procedimiento de ensayo celular
+Cada imagen corresponde a una hoja independiente. Los enlaces interactivos están en el índice HTML y en draw.io.
 
-![Procedimiento de ensayo celular](imagenes/00_procedimiento_de_ensayo_celular.png)
+## 00 · Índice de flujos
+
+![Índice de flujos](imagenes/00_indice_de_flujos.png)
 
 ## 01 · Operar banco de pruebas
 

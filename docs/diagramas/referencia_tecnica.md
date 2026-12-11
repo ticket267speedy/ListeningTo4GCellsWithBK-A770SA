@@ -97,6 +97,8 @@ Una referencia conocida se conserva si falla cerrar el puerto. Un fallo de bitá
 
 ## Correcciones y verificación
 
+La documentación se regenera con `python docs/diagramas/generar_diagramas.py --preview`. `indice_flujos.py` reúne las descripciones y produce el índice y las vistas HTML locales; `compactar_diagramas.py` elimina espacio vertical vacío sin cambiar textos, tamaños ni conexiones. La hoja 00 y las llamadas a subrutinas enlazan a las páginas del archivo draw.io, y cada hoja dispone de regreso al índice. Los enlaces usan `UserObject` y `data:page/id,` según el [formato oficial de draw.io](https://www.drawio.com/docs/reference/file-format/). El informe `validacion_trazado.json` conserva las comprobaciones de rutas, retornos, texto y reducción de altura por hoja.
+
 La versión anterior permitía continuar en auto / actual con radio fuera de servicio, o usando un registro de otra generación. También mezclaba los estados SMS de CREG y CEREG. La nueva clasificación devuelve «disponible», «pendiente» o «rechazado» bajo las reglas anteriores.
 
 Las regresiones prueban ausencia de servicio, operador vacío, AcT contradictorio, registro ajeno, estados sólo SMS y no admitidos, rechazo relevante y transición GSM→LTE antes de un único envío. Usan puerto y reloj simulados; no envían SMS reales.

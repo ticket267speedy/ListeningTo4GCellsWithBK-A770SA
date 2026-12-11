@@ -1,6 +1,6 @@
 # OHM · BK-A7670SA-MASA por USB
 
-El [procedimiento funcional del ensayo](docs/diagramas/guia_testing_brco.md) define la lógica independiente del lenguaje: flujo principal, subrutinas, condiciones, esperas y resultados. Está disponible como [diagrama editable en draw.io](docs/diagramas/testing_brco.drawio), con una [referencia técnica separada](docs/diagramas/referencia_tecnica.md).
+El [índice de flujos](docs/diagramas/indice.md) describe cada función y enlaza a su diagrama. Para recorrer las hojas en tu equipo, abre el [índice HTML local](docs/diagramas/indice.html). El [procedimiento funcional del ensayo](docs/diagramas/guia_testing_brco.md) define la lógica independiente del lenguaje: flujo principal, subrutinas, condiciones, esperas y resultados. Está disponible como [diagrama editable en draw.io](docs/diagramas/testing_brco.drawio), con una [referencia técnica separada](docs/diagramas/referencia_tecnica.md).
 
 Banco de pruebas de una placa celular SIMCom, antes de integrarla con un ESP32. La placa utilizada es **BK-A7670SA-MASA**, aunque el nombre del repositorio contiene `BK-A770SA`. El panel Java y React utiliza el controlador Python existente. Los valores iniciales se mantienen en [config.py](BK-A7670SA-MASA/config.py), con un comentario encima de cada variable, y el panel permite editarlos para cada ensayo. **`ensayo.py`** conserva la entrada por terminal.
 

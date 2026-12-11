@@ -1,8 +1,8 @@
 {
-  "base_commit": "23231dcd25a814770f000bc0a784574426d3738b",
-  "version": "Procedimiento funcional v5",
+  "base_commit": "e944e27c768729b7ec74893363180203cf5628af",
+  "version": "Procedimiento funcional v6",
   "local_changes": true,
-  "documentation_date": "2026-12-10",
+  "documentation_date": "2026-12-11",
   "entry_point": "BK-A7670SA-MASA/ensayo.py",
   "panel_entry_point": "visual-panel/src/main/java/ohm/panel/Panel.java",
   "sha256": {

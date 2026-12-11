@@ -16,9 +16,9 @@ import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-BASE_REVISION = "23231dcd25a814770f000bc0a784574426d3738b"
-VERSION = "Procedimiento funcional v5"
-DATE = "2026-12-10"
+BASE_REVISION = "e944e27c768729b7ec74893363180203cf5628af"
+VERSION = "Procedimiento funcional v6"
+DATE = "2026-12-11"
 FONT_SIZE = 20
 LINE_HEIGHT = 27
 COLORS = {
@@ -28,6 +28,7 @@ COLORS = {
     "entry": ("#16364B", "#16364B"), "return": ("#16364B", "#16364B"),
     "note": ("#F0F3F6", "#9BA9B6"), "io": ("#EAF2FB", "#3972A6"),
     "junction": ("#536777", "#536777"), "connector": ("#FFFFFF", "#536777"),
+    "index": ("#FFFFFF", "#DDE4EB"),
 }
 ANCHORS = {"t": (.5, 0), "b": (.5, 1), "l": (0, .5), "r": (1, .5)}
 
@@ -40,6 +41,7 @@ class Node:
     kind: str = "process"
     w: int = 420
     h: int = 120
+    link: str | None = None
 
 @dataclass
 class Edge:
@@ -84,6 +86,9 @@ def page(number, title, source, subtitle=""):
     return p
 
 def style(n):
+    if n.kind == "index":
+        return ("text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;"
+                "fontFamily=Arial;fontSize=20;fontColor=#245C88;spacingLeft=16;")
     fill, stroke = COLORS[n.kind]
     base = (f"whiteSpace=wrap;html=0;fillColor={fill};strokeColor={stroke};"
             f"strokeWidth=2;fontFamily=Arial;fontSize={17 if n.kind == 'note' else FONT_SIZE};"
@@ -108,6 +113,8 @@ def node_text(n):
         return ""
     if n.kind == "connector":
         return n.text
+    if n.kind == "index":
+        return f"{n.ident[1:]}  {n.text}"
     return f"{n.ident}\n{n.text}"
 
 
@@ -224,9 +231,21 @@ def write_drawio():
                 "style":f"text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize={font};fontColor=#16364B;"})
             ET.SubElement(cell, "mxGeometry", {"x":"40", "y":str(y), "width":str(width-80), "height":str(h), "as":"geometry"})
         for n in p.nodes.values():
-            cell = ET.SubElement(root, "mxCell", {"id":n.ident, "value":node_text(n),
-                "style":style(n), "vertex":"1", "parent":"1"})
+            link = n.link
+            reference = re.search(r"\[(\d{2})\]", n.text) if n.kind == "sub" else None
+            if reference:
+                link = f"data:page/id,ohm-{reference.group(1)}"
+            attrs = {"style":style(n), "vertex":"1", "parent":"1"}
+            if link:
+                wrapper = ET.SubElement(root, "UserObject", {"id":n.ident, "label":node_text(n), "link":link})
+                cell = ET.SubElement(wrapper, "mxCell", attrs)
+            else:
+                cell = ET.SubElement(root, "mxCell", {"id":n.ident, "value":node_text(n), **attrs})
             ET.SubElement(cell, "mxGeometry", {"x":str(n.x), "y":str(n.y), "width":str(n.w), "height":str(n.h), "as":"geometry"})
+        if p.number != "00":
+            wrapper = ET.SubElement(root, "UserObject", {"id":"back-to-index", "label":"Volver al índice", "link":"data:page/id,ohm-00"})
+            cell = ET.SubElement(wrapper, "mxCell", {"vertex":"1", "parent":"1", "style":"text;html=0;align=right;fontSize=17;fontColor=#245C88;"})
+            ET.SubElement(cell, "mxGeometry", {"x":str(width-260), "y":"90", "width":"200", "height":"35", "as":"geometry"})
         for i,e in enumerate(p.edges):
             a,b = ANCHORS[e.out], ANCHORS[e.into]
             arrow = "none" if p.nodes[e.target].kind == "junction" and p.nodes[e.source].kind != "connector" else "block"
@@ -252,11 +271,14 @@ def write_drawio():
     saved = ET.parse(dest).getroot()
     for diagram in saved.findall("diagram"):
         cells = diagram.findall("./mxGraphModel/root/mxCell")
-        ids = [c.get("id") for c in cells]
+        ids = [c.get("id") for c in diagram.findall("./mxGraphModel/root/*")]
         assert len(ids) == len(set(ids))
         for c in cells:
             if c.get("edge") == "1":
                 assert c.get("source") in ids and c.get("target") in ids
+        for obj in diagram.findall("./mxGraphModel/root/UserObject"):
+            target = obj.get("link", "").removeprefix("data:page/id,")
+            assert target in {f"ohm-{p.number}" for p in PAGES}
     assert len(saved.findall("diagram")) == len(PAGES)
     return dest
 
@@ -276,7 +298,8 @@ def source_manifest():
 
 def write_gallery():
     lines = ["# Diagramas del banco de pruebas", "",
-             "[Abrir el documento editable](testing_brco.drawio). Cada imagen corresponde a una hoja independiente.", ""]
+             "[Elegir un flujo en el índice](indice.md) · [Índice navegable local](indice.html) · [Documento editable](testing_brco.drawio).", "",
+             "Cada imagen corresponde a una hoja independiente. Los enlaces interactivos están en el índice HTML y en draw.io.", ""]
     for p in PAGES:
         lines.extend([f"## {p.number} · {p.title}", "", f"![{p.title}](imagenes/{image_name(p)})", ""])
     (HERE / "galeria.md").write_text("\n".join(lines), encoding="utf-8")
@@ -315,7 +338,9 @@ def previews():
         for n in p.nodes.values():
             x,y,w,h = n.x,n.y,n.w,n.h
             fill,stroke = COLORS[n.kind]
-            if n.kind in ("junction", "connector"):
+            if n.kind == "index":
+                draw.line([(x, y+h), (x+w, y+h)], fill=stroke, width=1)
+            elif n.kind in ("junction", "connector"):
                 draw.ellipse((x,y,x+w,y+h),fill=fill,outline=stroke,width=2)
             elif n.kind == "decision":
                 draw.polygon([(x+w/2,y),(x+w,y+h/2),(x+w/2,y+h),(x,y+h/2)],fill=fill,outline=stroke,width=2)
@@ -345,7 +370,7 @@ def previews():
                     allowed = w*(1-2*dist/h)-10
                 if tw>allowed or len(lines)*line_height>h-12:
                     issues.append(f"{p.number}/{n.ident}: {line}")
-                tx = x+20 if n.kind=="note" else x+(w-tw)/2
+                tx = x+20 if n.kind in ("note", "index") else x+(w-tw)/2
                 ink = "white" if n.kind in ("term", "entry", "return") else "#16364B"
                 for index,part in enumerate(parts):
                     if index:
@@ -385,14 +410,17 @@ def main():
     # Separar las definiciones facilita mantener la documentación sin tocar el script AT.
     from procedimiento_funcional import definir
     definir(page)
-    from flujo_celdas import integrar_celdas, actualizar_indice
+    from flujo_celdas import integrar_celdas
     integrar_celdas(PAGES, page)
     from flujo_panel import integrar_panel
     integrar_panel(PAGES, page)
     from flujo_monitor import integrar_monitor
     integrar_monitor(PAGES, page)
-    actualizar_indice(PAGES)
+    from indice_flujos import crear_indice, escribir_indice_web
+    crear_indice(PAGES, page)
     fit_blocks(PAGES)
+    from compactar_diagramas import compactar
+    compression = compactar(PAGES, route, label_position)
     for p in PAGES:
         for n in p.nodes.values():
             n.x += 40
@@ -403,8 +431,10 @@ def main():
             assert e.source in p.nodes and e.target in p.nodes
     from validar_trazado import validate, validate_subroutines
     checks = validate(PAGES, route)
+    checks["vertical_compaction"] = compression
     checks["subroutines"] = validate_subroutines(PAGES)
     dest = write_drawio()
+    escribir_indice_web(PAGES, HERE, image_name)
     source_manifest()
     if args.preview:
         checks["text_issues"] = previews()

@@ -84,12 +84,3 @@ def integrar_celdas(pages, page):
     p.e(previous, "JO_SALIDA", into="r", points=[(1490, 3440)])
     p.e("O13", "JO_SALIDA")
     p.e("JO_SALIDA", "RET_15")
-
-
-def actualizar_indice(pages):
-    """Formar el índice después de integrar también la hoja del panel."""
-    legend = next(p for p in pages if p.number == "00")
-    legend.nodes["L08"].text = "ÍNDICE DE PROCEDIMIENTOS\n" + "\n".join(
-        f"{p.number} {p.title}" for p in sorted(pages, key=lambda p: p.number) if p.number != "00"
-    )
-    legend.source = "Ensayos y observación celular con SIM BRCO."

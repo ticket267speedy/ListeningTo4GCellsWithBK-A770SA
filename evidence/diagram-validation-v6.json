@@ -1,0 +1,25 @@
+{
+  "date_local": "2026-12-11",
+  "version": "Procedimiento funcional v6",
+  "scope": "Documentation only; no hardware or application changes",
+  "pages": 17,
+  "flowcharts": 16,
+  "subroutines": 15,
+  "nodes": 322,
+  "edges": 333,
+  "geometry_issues": 0,
+  "text_issues": 0,
+  "return_issues": 0,
+  "drawio_links_with_valid_page_target": 49,
+  "html_pages": 17,
+  "local_html_links_checked": 98,
+  "images_verified": 19,
+  "height_reduction_percent": {
+    "minimum": 22.7,
+    "maximum": 36.4,
+    "overall": 28.5
+  },
+  "browser": "Opened index, followed link11, displayed diagram and returned to index",
+  "review": "Independent visual review of pages00,01,05,07,11,12,16; compaction preserves node sizes, text and edge relations",
+  "details": "docs/diagramas/validacion_trazado.json"
+}

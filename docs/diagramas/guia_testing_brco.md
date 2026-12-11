@@ -1,10 +1,14 @@
 # Procedimiento funcional del ensayo celular
 
-**OHM · BK-A7670SA-MASA · SIM BRCO · versión 5 · 10 de diciembre de 2026**
+**OHM · BK-A7670SA-MASA · SIM BRCO · versión 6 · 11 de diciembre de 2026**
 
 El objetivo es probar un servicio desde la placa —aceptación de un SMS, recepción de un eco IP o respuesta HTTP— o consultar la información de celdas que reporta el módem. El procedimiento define las condiciones que deben cumplirse antes de cada acción y la evidencia necesaria para aceptar el resultado. Puede implementarse en Python, C/C++ u otro lenguaje.
 
-El [diagrama editable](testing_brco.drawio) contiene un flujo principal y una hoja por subrutina. [Vista del flujo principal](flujo_principal.png). La carpeta [imagenes](imagenes/) contiene un PNG independiente de cada hoja. Los comandos, nombres de funciones y parámetros están separados en la [referencia técnica](referencia_tecnica.md) y la [tabla de configuración](parametros_del_ensayo.md).
+La hoja 00 del documento editable contiene un índice con enlaces al flujo principal y a cada subrutina. En GitHub puedes abrir la imagen de cada función desde el índice en Markdown. Para navegar por las hojas en tu equipo, abre el índice HTML en el navegador. [Índice para GitHub](indice.md) · [Índice HTML local](indice.html) · [Documento editable](testing_brco.drawio).
+
+Los comandos, nombres de funciones y parámetros están en la [referencia técnica](referencia_tecnica.md) y la [tabla de configuración](parametros_del_ensayo.md).
+
+La versión 6 sustituye la portada de símbolos por este índice y reduce la altura de los flujos un 28,5 % en conjunto. Acorta los huecos entre etapas conservando el tamaño de letra, los símbolos y todas las conexiones. Las vías paralelas mantienen una separación mínima de 60 px. [Verificación de diagramas y enlaces](../../evidence/diagram-validation-v6.json).
 
 ## Flujo principal
 

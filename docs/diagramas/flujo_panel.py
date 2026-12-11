@@ -48,16 +48,4 @@ def integrar_panel(pages, page):
     principal.chain("V09", "JV_ESPERAR_OTRA", "VB_SALIDA")
     principal.e("V10", "JV_ESPERAR_OTRA", into="r", points=[(1200, 2600)], error=True)
 
-    legend = next(p for p in pages if p.number == "00")
-    legend.nodes["L01"].text = "INICIO\nPuesta en marcha del banco"
-    legend.nodes["L08"].text = legend.nodes["L08"].text.replace("01 Realizar ensayo", "01 Operar banco de pruebas") + "\n14 Realizar un ensayo"
-    legend.nodes["L10"].text = (
-        "ALCANCE\nEl panel permanece en espera entre ensayos; cada orden ejecuta uno.\n"
-        "La vista previa y la consulta de puertos no transmiten datos celulares.\n"
-        "Sin una placa admitida se muestra el error y no se registra un ensayo.\n"
-        "Un resultado SMS incierto nunca autoriza un reenvío automático.\n"
-        "Restaurar ajustes no cambia una transmisión ya confirmada.\n"
-        "El APN permanece guardado; no es un ajuste temporal.\n"
-        "Los comandos y su relación con el código están en la referencia técnica."
-    )
     pages.sort(key=lambda p: p.number)

@@ -1,9 +1,107 @@
 {
   "pages": 17,
-  "nodes": 320,
+  "nodes": 322,
   "edges": 333,
   "orthogonal_segments": 414,
   "issues": [],
+  "vertical_compaction": [
+    {
+      "page": "01",
+      "height_before": 3250,
+      "height_after": 2272,
+      "reduction_percent": 30.1
+    },
+    {
+      "page": "02",
+      "height_before": 2490,
+      "height_after": 1924,
+      "reduction_percent": 22.7
+    },
+    {
+      "page": "03",
+      "height_before": 4380,
+      "height_after": 3146,
+      "reduction_percent": 28.2
+    },
+    {
+      "page": "04",
+      "height_before": 2620,
+      "height_after": 1999,
+      "reduction_percent": 23.7
+    },
+    {
+      "page": "05",
+      "height_before": 3200,
+      "height_after": 2106,
+      "reduction_percent": 34.2
+    },
+    {
+      "page": "06",
+      "height_before": 4145,
+      "height_after": 2926,
+      "reduction_percent": 29.4
+    },
+    {
+      "page": "07",
+      "height_before": 4545,
+      "height_after": 3390,
+      "reduction_percent": 25.4
+    },
+    {
+      "page": "08",
+      "height_before": 4370,
+      "height_after": 3031,
+      "reduction_percent": 30.6
+    },
+    {
+      "page": "09",
+      "height_before": 4070,
+      "height_after": 3063,
+      "reduction_percent": 24.7
+    },
+    {
+      "page": "10",
+      "height_before": 3745,
+      "height_after": 2794,
+      "reduction_percent": 25.4
+    },
+    {
+      "page": "11",
+      "height_before": 1980,
+      "height_after": 1497,
+      "reduction_percent": 24.4
+    },
+    {
+      "page": "12",
+      "height_before": 3465,
+      "height_after": 2203,
+      "reduction_percent": 36.4
+    },
+    {
+      "page": "13",
+      "height_before": 3990,
+      "height_after": 2903,
+      "reduction_percent": 27.2
+    },
+    {
+      "page": "14",
+      "height_before": 2980,
+      "height_after": 2086,
+      "reduction_percent": 30.0
+    },
+    {
+      "page": "15",
+      "height_before": 4410,
+      "height_after": 3158,
+      "reduction_percent": 28.4
+    },
+    {
+      "page": "16",
+      "height_before": 3600,
+      "height_after": 2436,
+      "reduction_percent": 32.3
+    }
+  ],
   "subroutines": {
     "count": 15,
     "pages": [
@@ -206,10 +304,10 @@
     "issues": []
   },
   "text_issues": [],
-  "version": "Procedimiento funcional v5",
-  "date": "2026-12-10",
+  "version": "Procedimiento funcional v6",
+  "date": "2026-12-11",
   "images": [
-    "00_procedimiento_de_ensayo_celular.png",
+    "00_indice_de_flujos.png",
     "01_operar_banco_de_pruebas.png",
     "02_definir_ensayo.png",
     "03_preparar_equipo.png",
