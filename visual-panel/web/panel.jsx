@@ -164,9 +164,12 @@ function RunHeading({run}) {
       {run.service !== "celdas" && etiquetasRed[run.red] && <> · Red {etiquetasRed[run.red]}</>}</p></>;
 }
 
-function SmsProgress({run}) {
+function SmsProgress({run, detail = run.detail}) {
   if (run.service !== "sms" || !run.smsRequested) return null;
-  return <p className="reading-count">SMS aceptados por la red <strong>{run.smsAccepted ?? 0} de {run.smsRequested}</strong></p>;
+  const count = `${run.smsAccepted ?? 0} de ${run.smsRequested}`;
+  // El informe final ya incorpora el conteo. Durante el envío puede faltar.
+  if ([`SMS aceptados por la red: ${count}`, `SMS aceptados: ${count}`].some(text => detail?.includes(text))) return null;
+  return <p className="reading-count">SMS aceptados por la red <strong>{count}</strong></p>;
 }
 
 function RunSummary({run, historyAvailable}) {
@@ -177,12 +180,13 @@ function RunSummary({run, historyAvailable}) {
   const time = run.observedAt ?? lastReading?.time;
   const latestProgress = active && !cells ? run.events?.findLast(e =>
     ["TX", "ESPERA", "SIM", "REGISTRO", "PERFIL", "CONFIG", "DATOS", "SMS_PROGRESO", "SMS_ACEPTADO"].includes(e.event)) : null;
+  const detail = latestProgress
+    ? latestProgress.event === "TX" ? describirComando(latestProgress.detail, run.service).significado
+      : latestProgress.detail : run.detail;
   return <div className="result">
     <RunHeading run={run}/>
-    <p className="result-detail">{latestProgress
-      ? latestProgress.event === "TX" ? describirComando(latestProgress.detail, run.service).significado
-        : latestProgress.detail : run.detail}</p>
-    <SmsProgress run={run}/>
+    <p className="result-detail">{detail}</p>
+    <SmsProgress run={run} detail={detail}/>
     {cells && run.status !== "connecting" && <dl className="reading-stats">
       <div><dt>Lecturas registradas</dt><dd>{run.observationCount ?? 0}</dd></div>
       <div><dt>Última lectura</dt><dd>{time ? <time dateTime={time}>{clock(time)}</time> : "Pendiente"}</dd></div>
@@ -293,7 +297,6 @@ function HistoryPage({route, latestId}) {
     return () => { active = false; };
   }, [path,refresh,attempt]);
 
-  const title = id ? "Detalle del ensayo" : "Ensayos finalizados";
   let content;
   if (response?.path !== path) {
     content = <p className="empty" role="status">Cargando…</p>;
@@ -306,7 +309,6 @@ function HistoryPage({route, latestId}) {
     const {rows,total,size,page:currentPage} = response.data;
     const pages = Math.max(1,Math.ceil(total / size));
     content = <>
-      <p className="history-total">{total} {total === 1 ? "ensayo registrado" : "ensayos registrados"}</p>
       {rows.length > 0 ? <div className="history-scroll">
         <table aria-label="Ensayos de la página actual"><thead><tr>
           <th scope="col">Inicio</th><th scope="col">Servicio</th><th scope="col">Resultado</th><th scope="col">Detalle</th>
@@ -324,7 +326,7 @@ function HistoryPage({route, latestId}) {
     </>;
   }
   return <div className="archive"><section className="card">
-    <div className="archive-title"><h2>{title}</h2>{id && <a className="nav-button" href={historyLink(page)}>Volver al historial</a>}</div>
+    {id && <div className="archive-title"><h2>Detalle del ensayo</h2><a className="nav-button" href={historyLink(page)}>Volver al historial</a></div>}
     {content}
   </section></div>;
 }
@@ -356,10 +358,17 @@ function App() {
   const inventoryRef = useRef({ports: [], loaded: false});
   const portRequest = useRef(0);
   const formRef = useRef(null);
+  const previewRef = useRef(null);
   const errorRef = useRef(null);
   const connectionErrorRef = useRef(null);
   const lastConnectionError = useRef(null);
   const receivedState = useRef(false);
+
+  useEffect(() => {
+    if (!preview || !previewRef.current) return;
+    previewRef.current.focus({preventScroll: true});
+    previewRef.current.scrollIntoView({block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+  }, [preview]);
 
   useEffect(() => {
     if (!attention) return;
@@ -399,7 +408,10 @@ function App() {
   }
 
   useEffect(() => {
-    const navigate = () => setRoute(locationView());
+    const navigate = () => {
+      setRoute(locationView());
+      window.scrollTo({top: 0, left: 0, behavior: "instant"});
+    };
     window.addEventListener("hashchange",navigate);
     return () => window.removeEventListener("hashchange",navigate);
   }, []);
@@ -579,7 +591,8 @@ function App() {
   if (stopping) activity = "Deteniendo observación";
   if (!online) activity = "Estado desconocido";
   return <>
-    <header><div className="bar"><div className="brand"><img src={logo} alt=""/><strong>OHM</strong><span>Formula Racing</span></div>
+    <header><div className="bar"><a className="brand" href="#/pruebas" aria-label="OHM Formula Racing, ir a configuración"
+      onClick={() => window.scrollTo({top: 0, left: 0, behavior: "instant"})}><img src={logo} alt=""/><strong>OHM</strong><span>Formula Racing</span></a>
       <div className={"connection "+(online?"up":"")}><span/>{online ? "Panel conectado" : "Sin conexión"}</div></div></header>
     <main><section className="hero"><div className="page-title"><div><p className="model">SIMCom / BK-A7670SA-MASA</p><h1>{route.history ? "Historial de ensayos" : "Banco de ensayos celulares"}</h1></div>
       <div className="session-state"><div className="activity"><span className={state.active?"pulse":""}/>{activity}</div>
@@ -601,7 +614,7 @@ function App() {
         <button className="primary" disabled={!online} type="submit">{action === "preview" ? "Validando…" : "Preparar vista previa"}</button>
         </fieldset></form> : <button className="light" onClick={loadOptions}>Cargar configuración</button>}
     </section><aside>
-      <section className="card preview"><h2>Vista previa</h2>
+      <section ref={previewRef} className="card preview" tabIndex="-1" aria-labelledby="preview-title"><h2 id="preview-title">Vista previa</h2>
         {preview ? <><div className="run-title"><strong>{services[opts.servicio]}</strong></div>
           {opts.servicio === "sms" && opts.cantidad_sms > 1 && <p className="hint">2 s entre envíos. La tanda se detiene ante un fallo.</p>}
           <pre>{preview.preview}</pre>
