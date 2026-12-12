@@ -28,7 +28,7 @@ La opción `--port 8766` permite cambiar de puerto. Java encuentra el puente Pyt
 
 ## Preparar y ejecutar
 
-1. Elige un servicio. Para SMS selecciona el país y escribe el teléfono en un único campo que adapta su ejemplo y validación: celular de 9 dígitos en Perú, DDD y celular juntos en Brasil, área y número local juntos para +1. También puedes pegar el número internacional completo. Revisa el destino compuesto y el tipo de muestra. Para ping o HTTP selecciona el perfil de la SIM y un destino accesible desde su APN. La **Observación de celdas** conserva la preferencia de radio actual.
+1. Elige un servicio. Para SMS selecciona Perú, Brasil o EE. UU. El celular peruano tiene una casilla de 9 dígitos. Brasil muestra DDD de 2 y celular de 9; EE. UU., área de 3 y número local de 7. Desde el segundo dígito del área aparecen sugerencias de regiones: hasta cinco visibles, con desplazamiento dentro de la lista. Los prefijos inválidos muestran avisos breves al escribir; los campos limitan su longitud. Puedes pegar el teléfono completo: se limpian separadores y se distribuyen sus partes sin recortar números largos. Revisa el destino compuesto y el tipo de muestra. Para ping o HTTP selecciona el perfil de la SIM y un destino accesible desde su APN. La **Observación de celdas** conserva la preferencia de radio actual.
 2. Pulsa **Buscar puertos** para consultar el inventario USB. El selector muestra sólo interfaces AT identificadas de SIMCom; omite Diagnostics y NMEA. La opción automática requiere un único candidato AT. Detectar el puerto no garantiza que responda; eso se comprueba al ejecutar.
 3. Pulsa **Preparar vista previa**. El panel valida la configuración con el puerto cerrado. Al editar un campo debes preparar una nueva vista previa.
 4. Pulsa **Ejecutar una vez en la placa** para SMS, ping o HTTP, o **Iniciar observación** para el monitor de celdas. El panel reserva la placa, abre y sincroniza el puerto y comprueba fabricante, modelo A7670 y revisión mediante consultas AT. La admisión y el servicio utilizan la misma conexión serie.
@@ -63,3 +63,5 @@ node --test visual-panel/tests/*.test.mjs
 [Procedimiento del ensayo y criterios de verificación](../docs/diagramas/guia_testing_brco.md)
 
 [Diagnóstico USB y verificación LTE/HTTP con BRCO, 12 de diciembre](../docs/diagnostico_usb_brco_2026-12-12.md)
+
+[Fuentes y actualización del catálogo de áreas telefónicas](../docs/fuentes_areas_sms.md)

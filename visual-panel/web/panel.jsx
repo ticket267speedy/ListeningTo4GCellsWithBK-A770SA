@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {agruparEventos, describirComando, etiquetaRespuesta, observacion} from "./eventos.mjs";
-import {paisesSms, separarNumeroSms, componerNumeroSms, validarNumeroSms, puertosAtDisponibles} from "./numero_sms.mjs";
+import {separarNumeroSms, componerNumeroSms, validarNumeroSms, puertosAtDisponibles} from "./numero_sms.mjs";
+import SmsDestination from "./destino_sms.jsx";
 import logo from "./ohm.png";
 import "./panel.css";
 
@@ -41,47 +42,6 @@ function Choice({title, items, value, onChange}) {
     <select value={value} onChange={e => onChange(e.target.value)}>
       {Object.entries(items).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
     </select></label>;
-}
-
-function SmsDestination({campos, change, attempted}) {
-  const validacion = validarNumeroSms(campos);
-  const showErrors = attempted || !!campos.numero;
-  const otro = campos.pais === "OTRO";
-  const help = campos.pais === "PE" ? "Celular peruano: 9 dígitos, sin código de ciudad."
-    : campos.pais === "BR" ? "Brasil: escribe juntos el DDD de 2 dígitos y el celular de 9 dígitos."
-    : campos.pais === "NANP" ? "Escribe juntos el código de área de 3 dígitos y el número local de 7. El área no equivale necesariamente a un estado."
-    : "Incluye +, código de país y número nacional. No agregues el prefijo de salida 00.";
-  function paste(e) {
-    const text = e.clipboardData.getData("text").trim();
-    if (text.startsWith("+")) { e.preventDefault(); change(separarNumeroSms(text)); }
-  }
-  function chooseCountry(pais) {
-    if (pais === "OTRO") change({pais, numero: componerNumeroSms(campos)});
-    else if (campos.pais === "OTRO") {
-      const parsed = separarNumeroSms(campos.numero);
-      change(parsed.pais === pais ? parsed : {pais, numero: campos.numero});
-    } else change({...campos, pais});
-  }
-  const errorFor = key => showErrors && validacion.errores[key];
-  return <div className="sms-destination wide">
-    <div className="phone-fields">
-      <Choice title="País del destinatario" items={paisesSms} value={campos.pais} onChange={chooseCountry}/>
-      <label className="field"><span>{otro ? "Número internacional completo" : campos.pais === "BR" ? "Celular con DDD"
-        : campos.pais === "NANP" ? "Teléfono con código de área" : "Número de celular"}</span>
-        <input type="tel" inputMode="tel" autoComplete="off" value={campos.numero} onPaste={paste}
-          placeholder={otro ? "+ y número completo" : campos.pais === "BR" ? "(11) 91234-5678"
-            : campos.pais === "NANP" ? "(202) 555-0123" : "987 654 321"}
-          aria-invalid={!!errorFor("numero")} aria-describedby="sms-help sms-errors"
-          onChange={e => change({...campos,numero:e.target.value})}/>
-      </label>
-    </div>
-    <p className="hint" id="sms-help">{help} Puedes pegar un número completo que empiece con + para reconocer su país automáticamente.</p>
-    {showErrors && !validacion.valido && <div className="field-error" id="sms-errors" role="status">
-      {Object.entries(validacion.errores).map(([key,message]) => <p key={key}>{message}</p>)}
-    </div>}
-    {validacion.valido && <p className="phone-result">Destino que recibirá el SMS: <strong>{validacion.e164}</strong></p>}
-    <p className="hint">Preparar la vista previa no envía el mensaje. El envío requiere pulsar Ejecutar una vez en la placa.</p>
-  </div>;
 }
 
 function Fields({opts, change, ports, portsLoaded, refresh, portInfo, baudRates, phone, changePhone, phoneAttempted}) {

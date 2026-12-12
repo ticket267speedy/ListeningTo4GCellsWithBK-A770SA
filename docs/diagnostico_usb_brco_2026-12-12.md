@@ -43,7 +43,7 @@ La aceptación de registro y un GET correcto no prueban SMS. El SMS conserva su 
 
 ## Correcciones de software
 
-- Hay un selector de país y un único campo de teléfono que adapta su ejemplo y validación. Perú móvil usa 9 dígitos; Brasil incluye el DDD dentro del mismo campo; NANP (+1) incluye el código de área. El panel muestra el número internacional que enviará.
+- El selector ofrece Perú, Brasil y EE. UU. Perú móvil usa una casilla de 9 dígitos; Brasil y EE. UU. separan área y número local. Cada campo limita sus dígitos y muestra errores breves durante la edición. Las sugerencias de área usan un catálogo geográfico local. El panel muestra el número internacional que enviará.
 - Los errores de preparación se explican junto al formulario y se distinguen del resultado de un ensayo histórico. Un teléfono incompleto no bloquea HTTP, ping ni observación.
 - El selector omite Diagnostics y NMEA. Estar detectado no se presenta como garantía de respuesta AT.
 - Los fallos de E/S conservan tipo, mensaje, fase y última orden, ocultando datos privados. Si falla también el cierre, se conserva la primera causa. Un intento sin placa identificada sigue sin crear historial de ensayo.

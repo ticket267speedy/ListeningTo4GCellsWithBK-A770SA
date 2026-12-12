@@ -1,0 +1,1822 @@
+{
+  "US": [
+    {
+      "codigo": "201",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "202",
+      "region": "Washington, D.C."
+    },
+    {
+      "codigo": "203",
+      "region": "Connecticut"
+    },
+    {
+      "codigo": "205",
+      "region": "Alabama"
+    },
+    {
+      "codigo": "206",
+      "region": "Washington"
+    },
+    {
+      "codigo": "207",
+      "region": "Maine"
+    },
+    {
+      "codigo": "208",
+      "region": "Idaho"
+    },
+    {
+      "codigo": "209",
+      "region": "California"
+    },
+    {
+      "codigo": "210",
+      "region": "Texas"
+    },
+    {
+      "codigo": "212",
+      "region": "New York"
+    },
+    {
+      "codigo": "213",
+      "region": "California"
+    },
+    {
+      "codigo": "214",
+      "region": "Texas"
+    },
+    {
+      "codigo": "215",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "216",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "217",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "218",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "219",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "220",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "223",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "224",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "225",
+      "region": "Louisiana"
+    },
+    {
+      "codigo": "227",
+      "region": "Maryland"
+    },
+    {
+      "codigo": "228",
+      "region": "Mississippi"
+    },
+    {
+      "codigo": "229",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "231",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "234",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "235",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "239",
+      "region": "Florida"
+    },
+    {
+      "codigo": "240",
+      "region": "Maryland"
+    },
+    {
+      "codigo": "248",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "251",
+      "region": "Alabama"
+    },
+    {
+      "codigo": "252",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "253",
+      "region": "Washington"
+    },
+    {
+      "codigo": "254",
+      "region": "Texas"
+    },
+    {
+      "codigo": "256",
+      "region": "Alabama"
+    },
+    {
+      "codigo": "260",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "262",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "267",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "269",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "270",
+      "region": "Kentucky"
+    },
+    {
+      "codigo": "272",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "274",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "276",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "279",
+      "region": "California"
+    },
+    {
+      "codigo": "281",
+      "region": "Texas"
+    },
+    {
+      "codigo": "283",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "301",
+      "region": "Maryland"
+    },
+    {
+      "codigo": "302",
+      "region": "Delaware"
+    },
+    {
+      "codigo": "303",
+      "region": "Colorado"
+    },
+    {
+      "codigo": "304",
+      "region": "West Virginia"
+    },
+    {
+      "codigo": "305",
+      "region": "Florida"
+    },
+    {
+      "codigo": "307",
+      "region": "Wyoming"
+    },
+    {
+      "codigo": "308",
+      "region": "Nebraska"
+    },
+    {
+      "codigo": "309",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "310",
+      "region": "California"
+    },
+    {
+      "codigo": "312",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "313",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "314",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "315",
+      "region": "New York"
+    },
+    {
+      "codigo": "316",
+      "region": "Kansas"
+    },
+    {
+      "codigo": "317",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "318",
+      "region": "Louisiana"
+    },
+    {
+      "codigo": "319",
+      "region": "Iowa"
+    },
+    {
+      "codigo": "320",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "321",
+      "region": "Florida"
+    },
+    {
+      "codigo": "323",
+      "region": "California"
+    },
+    {
+      "codigo": "324",
+      "region": "Florida"
+    },
+    {
+      "codigo": "325",
+      "region": "Texas"
+    },
+    {
+      "codigo": "326",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "327",
+      "region": "Arkansas"
+    },
+    {
+      "codigo": "329",
+      "region": "New York"
+    },
+    {
+      "codigo": "330",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "331",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "332",
+      "region": "New York"
+    },
+    {
+      "codigo": "334",
+      "region": "Alabama"
+    },
+    {
+      "codigo": "336",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "337",
+      "region": "Louisiana"
+    },
+    {
+      "codigo": "339",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "340",
+      "region": "Islas Vírgenes de EE. UU."
+    },
+    {
+      "codigo": "341",
+      "region": "California"
+    },
+    {
+      "codigo": "346",
+      "region": "Texas"
+    },
+    {
+      "codigo": "347",
+      "region": "New York"
+    },
+    {
+      "codigo": "350",
+      "region": "California"
+    },
+    {
+      "codigo": "351",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "352",
+      "region": "Florida"
+    },
+    {
+      "codigo": "353",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "357",
+      "region": "California"
+    },
+    {
+      "codigo": "360",
+      "region": "Washington"
+    },
+    {
+      "codigo": "361",
+      "region": "Texas"
+    },
+    {
+      "codigo": "363",
+      "region": "New York"
+    },
+    {
+      "codigo": "364",
+      "region": "Kentucky"
+    },
+    {
+      "codigo": "369",
+      "region": "California"
+    },
+    {
+      "codigo": "380",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "385",
+      "region": "Utah"
+    },
+    {
+      "codigo": "386",
+      "region": "Florida"
+    },
+    {
+      "codigo": "401",
+      "region": "Rhode Island"
+    },
+    {
+      "codigo": "402",
+      "region": "Nebraska"
+    },
+    {
+      "codigo": "404",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "405",
+      "region": "Oklahoma"
+    },
+    {
+      "codigo": "406",
+      "region": "Montana"
+    },
+    {
+      "codigo": "407",
+      "region": "Florida"
+    },
+    {
+      "codigo": "408",
+      "region": "California"
+    },
+    {
+      "codigo": "409",
+      "region": "Texas"
+    },
+    {
+      "codigo": "410",
+      "region": "Maryland"
+    },
+    {
+      "codigo": "412",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "413",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "414",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "415",
+      "region": "California"
+    },
+    {
+      "codigo": "417",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "419",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "423",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "424",
+      "region": "California"
+    },
+    {
+      "codigo": "425",
+      "region": "Washington"
+    },
+    {
+      "codigo": "430",
+      "region": "Texas"
+    },
+    {
+      "codigo": "432",
+      "region": "Texas"
+    },
+    {
+      "codigo": "434",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "435",
+      "region": "Utah"
+    },
+    {
+      "codigo": "436",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "440",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "442",
+      "region": "California"
+    },
+    {
+      "codigo": "443",
+      "region": "Maryland"
+    },
+    {
+      "codigo": "445",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "447",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "448",
+      "region": "Florida"
+    },
+    {
+      "codigo": "457",
+      "region": "Louisiana"
+    },
+    {
+      "codigo": "458",
+      "region": "Oregon"
+    },
+    {
+      "codigo": "463",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "464",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "465",
+      "region": "New York"
+    },
+    {
+      "codigo": "469",
+      "region": "Texas"
+    },
+    {
+      "codigo": "470",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "471",
+      "region": "Mississippi"
+    },
+    {
+      "codigo": "472",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "475",
+      "region": "Connecticut"
+    },
+    {
+      "codigo": "478",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "479",
+      "region": "Arkansas"
+    },
+    {
+      "codigo": "480",
+      "region": "Arizona"
+    },
+    {
+      "codigo": "483",
+      "region": "Alabama"
+    },
+    {
+      "codigo": "484",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "501",
+      "region": "Arkansas"
+    },
+    {
+      "codigo": "502",
+      "region": "Kentucky"
+    },
+    {
+      "codigo": "503",
+      "region": "Oregon"
+    },
+    {
+      "codigo": "504",
+      "region": "Louisiana"
+    },
+    {
+      "codigo": "505",
+      "region": "New Mexico"
+    },
+    {
+      "codigo": "507",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "508",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "509",
+      "region": "Washington"
+    },
+    {
+      "codigo": "510",
+      "region": "California"
+    },
+    {
+      "codigo": "512",
+      "region": "Texas"
+    },
+    {
+      "codigo": "513",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "515",
+      "region": "Iowa"
+    },
+    {
+      "codigo": "516",
+      "region": "New York"
+    },
+    {
+      "codigo": "517",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "518",
+      "region": "New York"
+    },
+    {
+      "codigo": "520",
+      "region": "Arizona"
+    },
+    {
+      "codigo": "530",
+      "region": "California"
+    },
+    {
+      "codigo": "531",
+      "region": "Nebraska"
+    },
+    {
+      "codigo": "534",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "539",
+      "region": "Oklahoma"
+    },
+    {
+      "codigo": "540",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "541",
+      "region": "Oregon"
+    },
+    {
+      "codigo": "551",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "557",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "559",
+      "region": "California"
+    },
+    {
+      "codigo": "561",
+      "region": "Florida"
+    },
+    {
+      "codigo": "562",
+      "region": "California"
+    },
+    {
+      "codigo": "563",
+      "region": "Iowa"
+    },
+    {
+      "codigo": "564",
+      "region": "Washington"
+    },
+    {
+      "codigo": "567",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "570",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "571",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "572",
+      "region": "Oklahoma"
+    },
+    {
+      "codigo": "573",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "574",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "575",
+      "region": "New Mexico"
+    },
+    {
+      "codigo": "580",
+      "region": "Oklahoma"
+    },
+    {
+      "codigo": "582",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "585",
+      "region": "New York"
+    },
+    {
+      "codigo": "586",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "601",
+      "region": "Mississippi"
+    },
+    {
+      "codigo": "602",
+      "region": "Arizona"
+    },
+    {
+      "codigo": "603",
+      "region": "New Hampshire"
+    },
+    {
+      "codigo": "605",
+      "region": "South Dakota"
+    },
+    {
+      "codigo": "606",
+      "region": "Kentucky"
+    },
+    {
+      "codigo": "607",
+      "region": "New York"
+    },
+    {
+      "codigo": "608",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "609",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "610",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "612",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "614",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "615",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "616",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "617",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "618",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "619",
+      "region": "California"
+    },
+    {
+      "codigo": "620",
+      "region": "Kansas"
+    },
+    {
+      "codigo": "621",
+      "region": "Texas"
+    },
+    {
+      "codigo": "623",
+      "region": "Arizona"
+    },
+    {
+      "codigo": "624",
+      "region": "New York"
+    },
+    {
+      "codigo": "626",
+      "region": "California"
+    },
+    {
+      "codigo": "628",
+      "region": "California"
+    },
+    {
+      "codigo": "629",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "630",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "631",
+      "region": "New York"
+    },
+    {
+      "codigo": "636",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "640",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "641",
+      "region": "Iowa"
+    },
+    {
+      "codigo": "645",
+      "region": "Florida"
+    },
+    {
+      "codigo": "646",
+      "region": "New York"
+    },
+    {
+      "codigo": "650",
+      "region": "California"
+    },
+    {
+      "codigo": "651",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "656",
+      "region": "Florida"
+    },
+    {
+      "codigo": "657",
+      "region": "California"
+    },
+    {
+      "codigo": "659",
+      "region": "Alabama"
+    },
+    {
+      "codigo": "660",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "661",
+      "region": "California"
+    },
+    {
+      "codigo": "662",
+      "region": "Mississippi"
+    },
+    {
+      "codigo": "667",
+      "region": "Maryland"
+    },
+    {
+      "codigo": "669",
+      "region": "California"
+    },
+    {
+      "codigo": "670",
+      "region": "Islas Marianas del Norte"
+    },
+    {
+      "codigo": "671",
+      "region": "Guam"
+    },
+    {
+      "codigo": "678",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "679",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "680",
+      "region": "New York"
+    },
+    {
+      "codigo": "681",
+      "region": "West Virginia"
+    },
+    {
+      "codigo": "682",
+      "region": "Texas"
+    },
+    {
+      "codigo": "684",
+      "region": "Samoa Americana"
+    },
+    {
+      "codigo": "686",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "689",
+      "region": "Florida"
+    },
+    {
+      "codigo": "701",
+      "region": "North Dakota"
+    },
+    {
+      "codigo": "702",
+      "region": "Nevada"
+    },
+    {
+      "codigo": "703",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "704",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "706",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "707",
+      "region": "California"
+    },
+    {
+      "codigo": "708",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "712",
+      "region": "Iowa"
+    },
+    {
+      "codigo": "713",
+      "region": "Texas"
+    },
+    {
+      "codigo": "714",
+      "region": "California"
+    },
+    {
+      "codigo": "715",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "716",
+      "region": "New York"
+    },
+    {
+      "codigo": "717",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "718",
+      "region": "New York"
+    },
+    {
+      "codigo": "719",
+      "region": "Colorado"
+    },
+    {
+      "codigo": "720",
+      "region": "Colorado"
+    },
+    {
+      "codigo": "724",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "725",
+      "region": "Nevada"
+    },
+    {
+      "codigo": "726",
+      "region": "Texas"
+    },
+    {
+      "codigo": "727",
+      "region": "Florida"
+    },
+    {
+      "codigo": "728",
+      "region": "Florida"
+    },
+    {
+      "codigo": "729",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "730",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "731",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "732",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "734",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "737",
+      "region": "Texas"
+    },
+    {
+      "codigo": "738",
+      "region": "California"
+    },
+    {
+      "codigo": "740",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "743",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "747",
+      "region": "California"
+    },
+    {
+      "codigo": "748",
+      "region": "Colorado"
+    },
+    {
+      "codigo": "754",
+      "region": "Florida"
+    },
+    {
+      "codigo": "757",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "760",
+      "region": "California"
+    },
+    {
+      "codigo": "762",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "763",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "765",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "769",
+      "region": "Mississippi"
+    },
+    {
+      "codigo": "770",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "771",
+      "region": "Washington, D.C."
+    },
+    {
+      "codigo": "772",
+      "region": "Florida"
+    },
+    {
+      "codigo": "773",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "774",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "775",
+      "region": "Nevada"
+    },
+    {
+      "codigo": "779",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "781",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "785",
+      "region": "Kansas"
+    },
+    {
+      "codigo": "786",
+      "region": "Florida"
+    },
+    {
+      "codigo": "787",
+      "region": "Puerto Rico"
+    },
+    {
+      "codigo": "801",
+      "region": "Utah"
+    },
+    {
+      "codigo": "802",
+      "region": "Vermont"
+    },
+    {
+      "codigo": "803",
+      "region": "South Carolina"
+    },
+    {
+      "codigo": "804",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "805",
+      "region": "California"
+    },
+    {
+      "codigo": "806",
+      "region": "Texas"
+    },
+    {
+      "codigo": "808",
+      "region": "Hawaii"
+    },
+    {
+      "codigo": "810",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "812",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "813",
+      "region": "Florida"
+    },
+    {
+      "codigo": "814",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "815",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "816",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "817",
+      "region": "Texas"
+    },
+    {
+      "codigo": "818",
+      "region": "California"
+    },
+    {
+      "codigo": "820",
+      "region": "California"
+    },
+    {
+      "codigo": "821",
+      "region": "South Carolina"
+    },
+    {
+      "codigo": "826",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "828",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "830",
+      "region": "Texas"
+    },
+    {
+      "codigo": "831",
+      "region": "California"
+    },
+    {
+      "codigo": "832",
+      "region": "Texas"
+    },
+    {
+      "codigo": "835",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "837",
+      "region": "California"
+    },
+    {
+      "codigo": "838",
+      "region": "New York"
+    },
+    {
+      "codigo": "839",
+      "region": "South Carolina"
+    },
+    {
+      "codigo": "840",
+      "region": "California"
+    },
+    {
+      "codigo": "843",
+      "region": "South Carolina"
+    },
+    {
+      "codigo": "845",
+      "region": "New York"
+    },
+    {
+      "codigo": "847",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "848",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "850",
+      "region": "Florida"
+    },
+    {
+      "codigo": "854",
+      "region": "South Carolina"
+    },
+    {
+      "codigo": "856",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "857",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "858",
+      "region": "California"
+    },
+    {
+      "codigo": "859",
+      "region": "Kentucky"
+    },
+    {
+      "codigo": "860",
+      "region": "Connecticut"
+    },
+    {
+      "codigo": "861",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "862",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "863",
+      "region": "Florida"
+    },
+    {
+      "codigo": "864",
+      "region": "South Carolina"
+    },
+    {
+      "codigo": "865",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "870",
+      "region": "Arkansas"
+    },
+    {
+      "codigo": "872",
+      "region": "Illinois"
+    },
+    {
+      "codigo": "878",
+      "region": "Pennsylvania"
+    },
+    {
+      "codigo": "901",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "903",
+      "region": "Texas"
+    },
+    {
+      "codigo": "904",
+      "region": "Florida"
+    },
+    {
+      "codigo": "906",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "907",
+      "region": "Alaska"
+    },
+    {
+      "codigo": "908",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "909",
+      "region": "California"
+    },
+    {
+      "codigo": "910",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "912",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "913",
+      "region": "Kansas"
+    },
+    {
+      "codigo": "914",
+      "region": "New York"
+    },
+    {
+      "codigo": "915",
+      "region": "Texas"
+    },
+    {
+      "codigo": "916",
+      "region": "California"
+    },
+    {
+      "codigo": "917",
+      "region": "New York"
+    },
+    {
+      "codigo": "918",
+      "region": "Oklahoma"
+    },
+    {
+      "codigo": "919",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "920",
+      "region": "Wisconsin"
+    },
+    {
+      "codigo": "924",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "925",
+      "region": "California"
+    },
+    {
+      "codigo": "928",
+      "region": "Arizona"
+    },
+    {
+      "codigo": "929",
+      "region": "New York"
+    },
+    {
+      "codigo": "930",
+      "region": "Indiana"
+    },
+    {
+      "codigo": "931",
+      "region": "Tennessee"
+    },
+    {
+      "codigo": "934",
+      "region": "New York"
+    },
+    {
+      "codigo": "936",
+      "region": "Texas"
+    },
+    {
+      "codigo": "937",
+      "region": "Ohio"
+    },
+    {
+      "codigo": "938",
+      "region": "Alabama"
+    },
+    {
+      "codigo": "939",
+      "region": "Puerto Rico"
+    },
+    {
+      "codigo": "940",
+      "region": "Texas"
+    },
+    {
+      "codigo": "941",
+      "region": "Florida"
+    },
+    {
+      "codigo": "943",
+      "region": "Georgia"
+    },
+    {
+      "codigo": "945",
+      "region": "Texas"
+    },
+    {
+      "codigo": "947",
+      "region": "Michigan"
+    },
+    {
+      "codigo": "948",
+      "region": "Virginia"
+    },
+    {
+      "codigo": "949",
+      "region": "California"
+    },
+    {
+      "codigo": "951",
+      "region": "California"
+    },
+    {
+      "codigo": "952",
+      "region": "Minnesota"
+    },
+    {
+      "codigo": "954",
+      "region": "Florida"
+    },
+    {
+      "codigo": "956",
+      "region": "Texas"
+    },
+    {
+      "codigo": "959",
+      "region": "Connecticut"
+    },
+    {
+      "codigo": "970",
+      "region": "Colorado"
+    },
+    {
+      "codigo": "971",
+      "region": "Oregon"
+    },
+    {
+      "codigo": "972",
+      "region": "Texas"
+    },
+    {
+      "codigo": "973",
+      "region": "New Jersey"
+    },
+    {
+      "codigo": "975",
+      "region": "Missouri"
+    },
+    {
+      "codigo": "978",
+      "region": "Massachusetts"
+    },
+    {
+      "codigo": "979",
+      "region": "Texas"
+    },
+    {
+      "codigo": "980",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "983",
+      "region": "Colorado"
+    },
+    {
+      "codigo": "984",
+      "region": "North Carolina"
+    },
+    {
+      "codigo": "985",
+      "region": "Louisiana"
+    },
+    {
+      "codigo": "986",
+      "region": "Idaho"
+    },
+    {
+      "codigo": "989",
+      "region": "Michigan"
+    }
+  ],
+  "BR": [
+    {
+      "codigo": "11",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "12",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "13",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "14",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "15",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "16",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "17",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "18",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "19",
+      "region": "São Paulo"
+    },
+    {
+      "codigo": "21",
+      "region": "Rio de Janeiro"
+    },
+    {
+      "codigo": "22",
+      "region": "Rio de Janeiro"
+    },
+    {
+      "codigo": "24",
+      "region": "Rio de Janeiro"
+    },
+    {
+      "codigo": "27",
+      "region": "Espírito Santo"
+    },
+    {
+      "codigo": "28",
+      "region": "Espírito Santo"
+    },
+    {
+      "codigo": "31",
+      "region": "Minas Gerais"
+    },
+    {
+      "codigo": "32",
+      "region": "Minas Gerais"
+    },
+    {
+      "codigo": "33",
+      "region": "Minas Gerais"
+    },
+    {
+      "codigo": "34",
+      "region": "Minas Gerais"
+    },
+    {
+      "codigo": "35",
+      "region": "Minas Gerais"
+    },
+    {
+      "codigo": "37",
+      "region": "Minas Gerais"
+    },
+    {
+      "codigo": "38",
+      "region": "Minas Gerais"
+    },
+    {
+      "codigo": "41",
+      "region": "Paraná"
+    },
+    {
+      "codigo": "42",
+      "region": "Paraná / Santa Catarina"
+    },
+    {
+      "codigo": "43",
+      "region": "Paraná"
+    },
+    {
+      "codigo": "44",
+      "region": "Paraná"
+    },
+    {
+      "codigo": "45",
+      "region": "Paraná"
+    },
+    {
+      "codigo": "46",
+      "region": "Paraná"
+    },
+    {
+      "codigo": "47",
+      "region": "Paraná / Santa Catarina"
+    },
+    {
+      "codigo": "48",
+      "region": "Santa Catarina"
+    },
+    {
+      "codigo": "49",
+      "region": "Paraná / Santa Catarina"
+    },
+    {
+      "codigo": "51",
+      "region": "Rio Grande do Sul"
+    },
+    {
+      "codigo": "53",
+      "region": "Rio Grande do Sul"
+    },
+    {
+      "codigo": "54",
+      "region": "Rio Grande do Sul"
+    },
+    {
+      "codigo": "55",
+      "region": "Rio Grande do Sul"
+    },
+    {
+      "codigo": "61",
+      "region": "Distrito Federal / Goiás"
+    },
+    {
+      "codigo": "62",
+      "region": "Goiás"
+    },
+    {
+      "codigo": "63",
+      "region": "Tocantins"
+    },
+    {
+      "codigo": "64",
+      "region": "Goiás"
+    },
+    {
+      "codigo": "65",
+      "region": "Mato Grosso"
+    },
+    {
+      "codigo": "66",
+      "region": "Mato Grosso"
+    },
+    {
+      "codigo": "67",
+      "region": "Mato Grosso do Sul"
+    },
+    {
+      "codigo": "68",
+      "region": "Acre"
+    },
+    {
+      "codigo": "69",
+      "region": "Rondônia"
+    },
+    {
+      "codigo": "71",
+      "region": "Bahia"
+    },
+    {
+      "codigo": "73",
+      "region": "Bahia"
+    },
+    {
+      "codigo": "74",
+      "region": "Bahia"
+    },
+    {
+      "codigo": "75",
+      "region": "Bahia"
+    },
+    {
+      "codigo": "77",
+      "region": "Bahia"
+    },
+    {
+      "codigo": "79",
+      "region": "Sergipe"
+    },
+    {
+      "codigo": "81",
+      "region": "Pernambuco"
+    },
+    {
+      "codigo": "82",
+      "region": "Alagoas"
+    },
+    {
+      "codigo": "83",
+      "region": "Paraíba"
+    },
+    {
+      "codigo": "84",
+      "region": "Rio Grande do Norte"
+    },
+    {
+      "codigo": "85",
+      "region": "Ceará"
+    },
+    {
+      "codigo": "86",
+      "region": "Piauí"
+    },
+    {
+      "codigo": "87",
+      "region": "Pernambuco"
+    },
+    {
+      "codigo": "88",
+      "region": "Ceará"
+    },
+    {
+      "codigo": "89",
+      "region": "Piauí"
+    },
+    {
+      "codigo": "91",
+      "region": "Pará"
+    },
+    {
+      "codigo": "92",
+      "region": "Amazonas"
+    },
+    {
+      "codigo": "93",
+      "region": "Pará"
+    },
+    {
+      "codigo": "94",
+      "region": "Pará"
+    },
+    {
+      "codigo": "95",
+      "region": "Roraima"
+    },
+    {
+      "codigo": "96",
+      "region": "Amapá"
+    },
+    {
+      "codigo": "97",
+      "region": "Amazonas"
+    },
+    {
+      "codigo": "98",
+      "region": "Maranhão"
+    },
+    {
+      "codigo": "99",
+      "region": "Maranhão"
+    }
+  ],
+  "_meta": {
+    "version": 1,
+    "verificado": "2026-12-12",
+    "proposito": "Sugerencias de zona geográfica asignada al código; no ubicación actual, operador ni validación de existencia de la línea.",
+    "US": {
+      "fuente": "NANPA NPA Database",
+      "pagina": "https://nanpa.com/reports/npa-reports",
+      "url": "https://reports.nanpa.com/public/npa_report.csv",
+      "fecha_archivo": "2026-12-11",
+      "sha256": "6812fc0f689d688882b97f4002a35d395e1c1942d275b6730b106806cd031f5f",
+      "filtro": {
+        "COUNTRY": "US",
+        "USE": "G",
+        "IN_SERVICE": "Y"
+      },
+      "filas_fuente": 800,
+      "codigos": 378,
+      "incluye": "50 estados, Distrito de Columbia y territorios estadounidenses con códigos geográficos en servicio. No incluye Canadá ni otros países del plan +1."
+    },
+    "BR": {
+      "fuente": "Anatel Códigos Nacionais",
+      "pagina": "https://informacoes.anatel.gov.br/paineis/areas-tarifarias/codigos-nacionais",
+      "url": "https://www.anatel.gov.br/dadosabertos/paineis_de_dados/areastarifarias/pgcn.zip",
+      "modificado_http": "2026-12-07T11:30:03Z",
+      "archivo": "Codigos_Nacionais.csv",
+      "sha256_zip": "ebf471e40608dc7b38a1c0e25afb332443694d0fb16259fd13c2d712089bab4b",
+      "sha256_csv": "19493f54caaa635d95e29b440346896f3773c2e3e9adea92a5a22df081d66b99",
+      "filtro": {
+        "VIGENTE": "Sim"
+      },
+      "filas_fuente": 5585,
+      "municipios_vigentes": 5571,
+      "codigos": 67,
+      "agrupacion": "Conjunto de UF vigentes por Código Nacional; conserva las áreas que incluyen más de una UF."
+    }
+  }
+}
