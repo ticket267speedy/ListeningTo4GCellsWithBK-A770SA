@@ -2,7 +2,7 @@
 
 Prueba de una placa celular SIMCom desde Python, antes de integrarla con un ESP32. La placa utilizada es **BK-A7670SA-MASA**, aunque el nombre del repositorio contiene `BK-A770SA`. En esta rama, el punto de entrada es **`ensayo.py`** y los parámetros editables están en un archivo Python con un comentario encima de cada variable. [Abrir config.py](BK-A7670SA-MASA/config.py)
 
-Esta versión está en `codex/configurable-cellular-tests`, creada desde `testingWithCommercialSIM`. Conserva la evidencia de un **SMS con telemetría simulada enviado desde una SIM comercial y recibido en otro celular**. La SIM emisora era Movistar Perú. El registro previo al envío fue LTE banda 4 en red propia; esto no identifica por sí solo el mecanismo de transporte del SMS ni demuestra acceso a Internet por LTE.
+Esta versión está en `configurable-cellular-tests`, creada desde `testingWithCommercialSIM`. Conserva la evidencia de un **SMS con telemetría simulada enviado desde una SIM comercial y recibido en otro celular**. La SIM emisora era Movistar Perú. El registro previo al envío fue LTE banda 4 en red propia; esto no identifica por sí solo el mecanismo de transporte del SMS ni demuestra acceso a Internet por LTE.
 
 ## Preparar el ensayo
 
