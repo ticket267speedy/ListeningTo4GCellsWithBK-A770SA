@@ -17,6 +17,13 @@ class Opciones(argparse.Namespace):
         return "Opciones de ensayo (parámetros privados omitidos)"
 
 
+class ErrorCampo(ValueError):
+    """Asocia la corrección al control correspondiente del formulario."""
+    def __init__(self, campo, mensaje):
+        super().__init__(mensaje)
+        self.campo = campo
+
+
 def formar_muestra(o):
     telemetria = TelemetriaMock(o.secuencia, o.rpm, o.temperatura_c, o.bateria_v, o.velocidad_kmh).a_sms()
     prefijo = f"OHM MOCK seq={o.secuencia}"
@@ -47,23 +54,23 @@ def validar_opciones(o, *, servicios=("sms", "ping", "http"),
                   "autenticacion": ("ninguna", "pap", "chap")}
     for nombre, permitidas in elecciones.items():
         if getattr(o, nombre) not in permitidas:
-            raise ValueError(f"{nombre.upper()} debe ser uno de {', '.join(permitidas)}.")
+            raise ErrorCampo(nombre, f"{nombre.upper()} debe ser uno de {', '.join(permitidas)}.")
     enteros = {"baudios": (300, 4000000), "espera_registro": (1, 300), "espera_prompt_sms": (1, 60),
                "espera_envio_sms": (1, 120), "bytes_ping": (4, 188), "tiempo_ping_ms": (10000, 100000),
                "estado_http": (200, 299), "conexion_http": (20, 120), "recepcion_http": (2, 120)}
     for nombre, (minimo, maximo) in enteros.items():
         valor = getattr(o, nombre)
         if type(valor) is not int or not minimo <= valor <= maximo:
-            raise ValueError(f"{nombre.upper()} debe ser un entero entre {minimo} y {maximo}.")
+            raise ErrorCampo(nombre, f"Usa un entero entre {minimo} y {maximo}.")
     if o.puerto is not None and (not isinstance(o.puerto, str) or not o.puerto.strip() or not o.puerto.isprintable()):
-        raise ValueError("PUERTO debe ser None o el nombre del puerto AT.")
+        raise ErrorCampo("puerto", "Selecciona un puerto AT disponible.")
     if not isinstance(o.bitacoras, (str, Path)) or not str(o.bitacoras).strip() or not str(o.bitacoras).isprintable():
         raise ValueError("BITACORAS debe indicar una carpeta válida.")
     o.bitacoras = Path(__file__).resolve().parent / o.bitacoras
     if not isinstance(o.destino_sms, str) or (o.destino_sms and not re.fullmatch(r"\+[1-9][0-9]{1,14}", o.destino_sms)):
-        raise ValueError("El teléfono para SMS debe incluir +, código de país y número, sin espacios ni paréntesis. Para un celular de Perú: +51 seguido de sus 9 dígitos. Corrige el destino antes de preparar el ensayo; aún no se abrió el puerto.")
+        raise ErrorCampo("destino_sms", "Revisa el país y el número del destinatario.")
     if o.ejecutar and o.servicio == "sms" and not o.destino_sms:
-        raise ValueError("Falta el teléfono autorizado para el SMS. Indica el país y el número antes de ejecutar; por terminal usa --destino con el número internacional completo.")
+        raise ErrorCampo("destino_sms", "Introduce el número del destinatario.")
 
     etiqueta = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     if not isinstance(o.apn_personalizado, str) or len(o.apn_personalizado) > 100 or (

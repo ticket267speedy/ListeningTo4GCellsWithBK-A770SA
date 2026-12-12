@@ -24,7 +24,9 @@ public class Panel {
     static ObjectNode object() { return JSON.createObjectNode(); }
     static final class Problem extends RuntimeException {
         final int code;
-        Problem(int code, String message) { super(message); this.code = code; }
+        final String field;
+        Problem(int code, String message) { this(code, message, null); }
+        Problem(int code, String message, String field) { super(message); this.code = code; this.field = field; }
     }
 
     public static void main(String[] args) {
@@ -130,6 +132,8 @@ class PanelApi {
 
     @ExceptionHandler(Panel.Problem.class)
     ResponseEntity<ObjectNode> error(Panel.Problem problem) {
-        return ResponseEntity.status(problem.code).body(Panel.object().put("error", problem.getMessage()));
+        var body = Panel.object().put("error", problem.getMessage());
+        if (problem.field != null) body.put("field", problem.field);
+        return ResponseEntity.status(problem.code).body(body);
     }
 }

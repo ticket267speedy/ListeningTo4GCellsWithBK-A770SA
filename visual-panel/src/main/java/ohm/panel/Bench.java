@@ -145,6 +145,7 @@ final class Bench {
                 active.put("smsAccepted", active.path("smsAccepted").asInt() + 1);
                 submitted = false;
             }
+            if (event.equals("SMS_PARTE_ACEPTADA")) submitted = false;
             if (event.equals("RX") && (Set.of("ERROR", "NO CARRIER", "NO ANSWER", "BUSY", "ABORTED").contains(detail)
                     || detail.startsWith("+CMS ERROR:") || detail.startsWith("+CME ERROR:"))) submitted = false;
             copySmsProgress(entry, active);

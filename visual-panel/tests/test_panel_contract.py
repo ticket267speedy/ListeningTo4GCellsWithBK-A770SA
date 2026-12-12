@@ -79,7 +79,7 @@ builtins.__import__ = guarded_import
             with self.subTest(tipo=tipo):
                 result = self.invoke({"action": "preview", "options": {
                     "servicio": "sms", "tipo_demo": tipo, "texto_demo": "Mi prueba", "cantidad_sms": 5}})[-1]["result"]
-                self.assertIn("5 SMS", result["preview"])
+                self.assertIn("5 mensajes SMS", result["preview"])
                 self.assertNotIn("seq=", result["preview"])
                 self.assertNotIn("secuencia", result["options"])
                 if tipo == "texto":
@@ -215,6 +215,8 @@ class PanelContract(unittest.TestCase):
     def preview(self, **changes):
         options = dict(self.defaults, destino_sms="+12025550123")
         options.update(changes)
+        if options["servicio"] == "celdas" and "red" not in changes:
+            options["red"] = "actual"
         status, body = self.request("POST", "/api/preview", {"options": options})
         self.assertEqual(status, 200, body)
         self.assertTrue(body.get("executable"), body)
@@ -327,13 +329,39 @@ class PanelContract(unittest.TestCase):
                  ("bytes_ping", 189), ("tiempo_ping_ms", 9999), ("conexion_http", 121),
                  ("recepcion_http", 1), ("destino_sms", "+1\rAT+CFUN=0"),
                  ("url_http", "http://user:password@example.test/"),
-                 ("url_http", "http://example.test/#fragment"), ("texto_demo", "x" * 161)]
+                 ("url_http", "http://example.test/#fragment")]
         for key, value in cases:
             with self.subTest(key=key, value=value):
                 code, body = self.request("POST", "/api/preview",
                                           {"options": dict(self.defaults, **{key: value})})
                 self.assertGreaterEqual(code, 400, body)
                 self.assertLess(code, 500, body)
+        self.assertEqual(len(self.runs()), before)
+
+    def test_sms_preview_accepts_normal_text_and_describes_long_messages(self):
+        before = len(self.runs())
+        for message, parts in (("Hola Luis :)\n¡Perú y Brasil!", 1), ("x" * 161, 2)):
+            with self.subTest(message=message):
+                code, body = self.request("POST", "/api/preview", {"options": dict(
+                    self.defaults, servicio="sms", tipo_demo="texto", texto_demo=message,
+                    destino_sms="+12025550123", cantidad_sms=2)})
+                self.assertEqual(code, 200, body)
+                self.assertTrue(body["preview"].endswith(message))
+                self.assertEqual(body["smsParts"], parts)
+                self.assertTrue(body["executable"])
+        self.assertEqual(len(self.runs()), before)
+
+    def test_validation_reports_the_field_without_starting_a_trial(self):
+        before = len(self.runs())
+        for field, value in (("texto_demo", ""), ("texto_demo", "\U0001f600"),
+                             ("cantidad_sms", 6), ("destino_sms", "123"), ("espera_registro", 0)):
+            with self.subTest(field=field, value=value):
+                options = dict(self.defaults, servicio="sms", tipo_demo="texto", texto_demo="Hola Luis :)")
+                options[field] = value
+                code, body = self.request("POST", "/api/preview", {"options": options})
+                self.assertEqual(code, 400, body)
+                self.assertEqual(body["field"], field)
+                self.assertNotIn("token", body)
         self.assertEqual(len(self.runs()), before)
 
     def test_bad_json_and_missing_explicit_execution_are_rejected(self):

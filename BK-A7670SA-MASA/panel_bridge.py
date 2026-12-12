@@ -15,8 +15,9 @@ import config
 from ensayo import operar, vista_previa
 from evidencia import Bitacora, proteger
 from modem_brco import identificar_modem
-from opciones_ensayo import Opciones, validar_opciones
+from opciones_ensayo import ErrorCampo, Opciones, validar_opciones
 from sms_mock import EnvioIncierto
+from sms_encoding import analizar_texto
 from tanda_sms import enviar_tanda, formar_muestra, resumen_sms
 from terminal_at import FalloPrueba, TerminalAT
 
@@ -73,6 +74,8 @@ def observar_sesion(at, log, detener, fin):
 def valores_iniciales():
     valores = {clave: getattr(config, clave.upper()) for clave in CAMPOS if clave != "cantidad_sms"}
     valores["cantidad_sms"] = 1
+    if valores["red"] not in ("gsm", "lte"):
+        valores["red"] = "lte"
     if valores["tipo_demo"] == "contador":
         valores["tipo_demo"] = "telemetria"
     valores.update(dict.fromkeys(PRIVADOS, ""))
@@ -83,18 +86,21 @@ def opciones(valores, ejecutar=False):
     if not isinstance(valores, dict) or set(valores) - set(CAMPOS):
         raise ValueError("Hay parámetros desconocidos en el ensayo.")
     o = Opciones(**(valores_iniciales() | valores), bitacoras=config.BITACORAS, consultar_red=False, ejecutar=ejecutar)
+    if o.servicio == "celdas" and "red" not in valores:
+        o.red = "actual"
     if type(o.cantidad_sms) is not int or not 1 <= o.cantidad_sms <= 5:
-        raise ValueError("CANTIDAD_SMS debe ser un entero entre 1 y 5.")
+        raise ErrorCampo("cantidad_sms", "Selecciona entre 1 y 5 SMS.")
     usa_apn_privado = o.servicio in ("ping", "http") and o.perfil_datos == "personalizado"
     if not usa_apn_privado and o.autenticacion in ("pap", "chap") and not (o.usuario_apn or o.clave_apn):
         # Los secretos del archivo local se omiten en el formulario. Este servicio no los necesita.
         o.autenticacion = "ninguna"
     validar_opciones(o, servicios=("sms", "ping", "http", "celdas"),
-                     tipos_demo=("telemetria", "texto"), construir_muestra=formar_muestra)
+                     tipos_demo=("telemetria", "texto"),
+                     construir_muestra=formar_muestra if o.servicio == "sms" else lambda _: "")
     if o.baudios not in BAUDIOS_PANEL:
-        raise ValueError("Selecciona una velocidad del puerto ofrecida por el panel.")
+        raise ErrorCampo("baudios", "Selecciona una velocidad del puerto ofrecida por el panel.")
     if o.servicio == "celdas" and o.red != "actual":
-        raise ValueError("La observación de celdas requiere conservar la selección de red actual.")
+        raise ErrorCampo("red", "La observación de celdas conserva la red de la placa.")
     return o
 
 
@@ -120,7 +126,7 @@ def solicitud_pendiente(pendiente, evento, detalle):
     """Comparte la interpretación de confirmaciones entre sesión viva y recuperación."""
     if evento == "ENVIO_SMS":
         return "SMS"
-    if evento == "SMS_ACEPTADO":
+    if evento in ("SMS_ACEPTADO", "SMS_PARTE_ACEPTADA"):
         return None
     if evento == "TX" and detalle.startswith(("AT+CPING=", "AT+HTTPACTION=")):
         return "ping" if detalle.startswith("AT+CPING=") else "GET"
@@ -450,11 +456,17 @@ def atender(peticion, *, detener=None):
             f"Pausa de {PAUSA_OBSERVACION} s después de cada lectura. Se inician lecturas durante un máximo "
             f"de {duracion_monitor()} s. Al detener, se completa la lectura pendiente (hasta 30 s).")
         if o.servicio == "sms":
-            tanda = "1 SMS." if o.cantidad_sms == 1 else f"{o.cantidad_sms} SMS con el mismo contenido."
-            previa = tanda + "\n" + previa
-        return {"preview": previa, "executable": listo,
+            plan = analizar_texto(o.muestra)
+            tanda = "1 mensaje SMS." if o.cantidad_sms == 1 else f"{o.cantidad_sms} mensajes SMS con el mismo contenido."
+            if len(plan.partes) > 1:
+                tanda += f" Cada mensaje ocupa {len(plan.partes)} partes SMS. Total: {o.cantidad_sms * len(plan.partes)} partes."
+            previa = f"{tanda}\n{len(o.muestra)} caracteres.\n\n{o.muestra}"
+        resultado = {"preview": previa, "executable": listo,
                 "reason": "" if listo else "Introduce el número autorizado para ejecutar este SMS.",
                 "options": {clave: getattr(o, clave) for clave in CAMPOS if clave not in PRIVADOS}}
+        if o.servicio == "sms":
+            resultado.update(plan.resumen())
+        return resultado
     return prueba_fisica(o, identificador(peticion["id"]), detener=detener)
 
 
@@ -480,7 +492,10 @@ def main():
         publicar({"error": str(error), "code": 422})
     except (KeyError, ValueError, TypeError, OverflowError) as error:
         detalle = str(error) if isinstance(error, ValueError) and not isinstance(error, json.JSONDecodeError) else ""
-        publicar({"error": detalle or "Parámetros del ensayo inválidos.", "code": 400})
+        respuesta = {"error": detalle or "Parámetros del ensayo inválidos.", "code": 400}
+        if getattr(error, "campo", None) in CAMPOS:
+            respuesta["field"] = error.campo
+        publicar(respuesta)
     except Exception:
         publicar({"error": "El controlador terminó sin un resultado verificable.", "code": 502})
 

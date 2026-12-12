@@ -59,11 +59,18 @@ def referencia_cmgs(linea):
 def enviar_una_vez(at, destino, texto, *, espera_prompt=10, espera_envio=60):
     """Transacción CMGS en modo texto. Una invocación puede escribir un único Ctrl-Z."""
     validar(destino, texto)
+    return enviar_cmgs(at, f'AT+CMGS="{destino}"', texto.encode("ascii"),
+                       cabecera_publica='AT+CMGS="[destino omitido]"', campos_envio={"texto_mock": texto},
+                       espera_prompt=espera_prompt, espera_envio=espera_envio)
+
+
+def enviar_cmgs(at, comando, cuerpo, *, cabecera_publica, campos_envio=None, espera_prompt=10, espera_envio=60):
+    """Transacción compartida por texto histórico y PDU del panel; nunca reintenta."""
     if not at.disponible:
         raise FalloPrueba("Se requiere una sesión AT sincronizada.")
     at.disponible = False
-    cabecera = f'AT+CMGS="{destino}"\r'.encode("ascii")
-    at.emitir("TX", 'AT+CMGS="[destino omitido]"')
+    cabecera = (comando + "\r").encode("ascii")
+    at.emitir("TX", cabecera_publica)
     if at.puerto.write(cabecera) != len(cabecera):
         raise FalloPrueba("Cabecera CMGS incompleta. Se cierra el puerto.")
     at.total_enviadas += 1
@@ -77,7 +84,6 @@ def enviar_una_vez(at, destino, texto, *, espera_prompt=10, espera_envio=60):
                 raise FalloPrueba("La orden CMGS terminó antes del prompt.")
             # Puede intercalarse el eco de CMGS, que incluye el destino privado.
         at.emitir("RX", ">")
-        cuerpo = texto.encode("ascii")
         if at.puerto.write(cuerpo) != len(cuerpo):
             raise FalloPrueba("No se completó la escritura del texto.")
     except RechazoSMS:
@@ -91,7 +97,7 @@ def enviar_una_vez(at, destino, texto, *, espera_prompt=10, espera_envio=60):
             pass
         raise
 
-    at.emitir("ENVIO_SMS", "Solicitud de envío con un único Ctrl-Z.", texto_mock=texto)
+    at.emitir("ENVIO_SMS", "Solicitud de envío con un único Ctrl-Z.", **(campos_envio or {}))
     try:
         if at.puerto.write(b"\x1a") != 1:
             raise FalloPrueba("Escritura de Ctrl-Z incompleta.")

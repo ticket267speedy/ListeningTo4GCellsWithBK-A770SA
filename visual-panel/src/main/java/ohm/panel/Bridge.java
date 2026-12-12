@@ -122,7 +122,8 @@ final class Bridge implements AutoCloseable {
         if (child.waitFor() != 0 || terminal == null) throw new IOException();
         if (terminal.has("error")) {
             int code = terminal.path("code").asInt(502);
-            throw new Panel.Problem(Set.of(400, 404, 422, 503).contains(code) ? code : 502, terminal.path("error").asText());
+            throw new Panel.Problem(Set.of(400, 404, 422, 503).contains(code) ? code : 502, terminal.path("error").asText(),
+                    terminal.path("field").isTextual() ? terminal.get("field").asText() : null);
         }
         if (!(terminal.get("result") instanceof ObjectNode result)) throw new IOException();
         return result;

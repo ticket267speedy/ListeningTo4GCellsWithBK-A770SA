@@ -14,7 +14,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, select, input { font: inherit; }
+button, select, input, textarea { font: inherit; }
 header { background: var(--navy); color: white; }
 .bar, .page-title, .layout, .archive { max-width: 1280px; margin: auto; padding-inline: clamp(16px, 4vw, 52px); }
 .bar { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
@@ -63,7 +63,7 @@ fieldset { margin: 0; border: 0; padding: 0; min-width: 0; }
 .field > span { font-size: .78rem; font-weight: 600; color: #34435b; }
 .sms-destination { display: grid; gap: 8px; }
 .phone-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
-.phone-fields.with-area { grid-template-columns: minmax(165px,1fr) 72px minmax(0,1fr); }
+.phone-fields.with-area { grid-template-columns: minmax(150px,1fr) 88px minmax(145px,1fr); }
 .country-picker, .area-picker { position: relative; }
 .area-picker > label { font-size: .78rem; font-weight: 600; color: #34435b; }
 .country-trigger { display: flex; align-items: center; gap: 9px; height: 40px; width: 100%; padding: 0 10px; border: 1px solid #b4c1d3; background: white; color: #17243c; font-size: 1rem; font-weight: 400; text-align: left; }
@@ -80,20 +80,23 @@ fieldset { margin: 0; border: 0; padding: 0; min-width: 0; }
 .area-options span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field-error { color: #852b21; font-size: .8rem; line-height: 1.45; }
 .field-error p { margin: 3px 0; }
-input[aria-invalid="true"] { border-color: var(--red-action); }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"], button[aria-invalid="true"] { border-color: var(--red-action); }
 .phone-result { margin: 0; font-size: .82rem; color: var(--navy-blue); }
 .phone-result strong { font-family: var(--mono); }
 .previous-trial { margin-bottom: 14px; }
-@media (max-width: 700px) {
-  .phone-fields, .phone-fields.with-area { grid-template-columns: 72px minmax(0,1fr); }
+@media (max-width: 700px), (min-width: 801px) and (max-width: 1100px) {
+  .phone-fields, .phone-fields.with-area { grid-template-columns: 88px minmax(0,1fr); }
   .phone-fields .country-picker { grid-column: 1/-1; }
   .phone-fields:not(.with-area) > label { grid-column: 1/-1; }
 }
-input, select { min-width: 0; width: 100%; height: 40px; border: 1px solid #b4c1d3; border-radius: 4px; background: #fff; padding: 0 10px; color: #17243c; }
+input, select, textarea { min-width: 0; width: 100%; height: 40px; border: 1px solid #b4c1d3; border-radius: 4px; background: #fff; padding: 0 10px; color: #17243c; }
+textarea { field-sizing: content; height: auto; min-height: 40px; max-height: 140px; padding-block: 9px; resize: none; line-height: 20px; overflow-y: auto; overscroll-behavior-y: contain; }
 select { padding-right: 4px; }
 button { cursor: pointer; border: 1px solid transparent; border-radius: 4px; font-size: .86rem; font-weight: 650; padding: 10px 14px; }
 button:disabled, fieldset:disabled button { opacity: .5; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #557bba; outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible,
+.error-focus:focus { outline: 3px solid #557bba; outline-offset: 3px; }
+.field, .error, .connection-error { scroll-margin-block: 24px; }
 .primary { color: white; background: var(--navy-blue); }
 .primary:hover:enabled { background: #253b71; }
 .execute { color: white; background: var(--red-action); }

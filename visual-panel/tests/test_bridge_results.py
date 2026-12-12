@@ -239,8 +239,9 @@ class ResultadosPuente(unittest.TestCase):
         log.emitir.assert_called_once()
 
     def test_la_observacion_exige_conservar_la_red(self):
-        with self.assertRaisesRegex(ValueError, "selección de red actual"):
+        with self.assertRaises(puente.ErrorCampo) as error:
             puente.opciones({"servicio": "celdas", "red": "lte"})
+        self.assertEqual(error.exception.campo, "red")
 
     def test_servicio_sin_apn_prescinde_de_clave_local_omitida(self):
         with patch.object(puente.config, "AUTENTICACION", "pap"), patch.object(puente.config, "PERFIL_DATOS", "personalizado"):

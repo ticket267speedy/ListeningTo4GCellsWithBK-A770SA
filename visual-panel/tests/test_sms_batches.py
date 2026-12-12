@@ -8,6 +8,8 @@ from uuid import uuid4
 
 import test_bridge_results as fixtures
 import tanda_sms
+from sms_encoding import analizar_texto
+from test_sms_encoding import descodificar
 
 
 puente = fixtures.puente
@@ -27,7 +29,7 @@ class PuertoTanda(fixtures.PuertoMemoria):
         self.fallo_cierre = fallo_cierre
         self.fallo_restauracion = fallo_restauracion
         self.fallo_preparacion = fallo_preparacion
-        self.formato = {"CMGF": "0", "CSCS": '"IRA"', "CSMP": "17,167,0,0"}
+        self.formato = {"CMGF": "1", "CSCS": '"IRA"', "CSMP": "17,167,0,0"}
 
     def __exit__(self, *_):
         self.cerrado = True
@@ -65,7 +67,7 @@ class PuertoTanda(fixtures.PuertoMemoria):
                    "AT+CPSI?": "+CPSI: LTE,Online,001-01", "AT+COPS?": '+COPS: 0,2,"00101",7'}
         if self.fallo_preparacion and self.cmgs and orden == "AT+CPIN?":
             respuesta = "ERROR\r\n"
-        elif self.fallo_restauracion and self.cmgs and orden == "AT+CMGF=0":
+        elif self.fallo_restauracion and self.cmgs and orden == "AT+CMGF=1":
             respuesta = "ERROR\r\n"
         elif orden in valores:
             respuesta = valores[orden] + "\r\nOK\r\n"
@@ -85,9 +87,9 @@ class PuertoTanda(fixtures.PuertoMemoria):
 class TandasPanel(unittest.TestCase):
     setUp = fixtures.ResultadosPuente.setUp
 
-    def ejecutar(self, cantidad=3, *, respuestas=(), pausa_error=None, **fallos):
+    def ejecutar(self, cantidad=3, *, respuestas=(), pausa_error=None, texto="Prueba exacta", **fallos):
         self.id = str(uuid4())
-        self.o = puente.opciones({"servicio": "sms", "tipo_demo": "texto", "texto_demo": "Prueba exacta",
+        self.o = puente.opciones({"servicio": "sms", "tipo_demo": "texto", "texto_demo": texto, "red": "actual",
                                   "destino_sms": "+12025550123", "cantidad_sms": cantidad})
         self.serial = PuertoTanda(respuestas, **fallos)
         self.abrir.reset_mock()
@@ -111,13 +113,13 @@ class TandasPanel(unittest.TestCase):
                 self.assertEqual(resultado["status"], "passed")
                 self.assertEqual((resultado["smsRequested"], resultado["smsAccepted"]), (cantidad, cantidad))
                 self.assertEqual(self.serial.cmgs, cantidad)
-                self.assertEqual(self.serial.textos, ["Prueba exacta"] * cantidad)
+                self.assertEqual([descodificar(pdu)["texto"] for pdu in self.serial.textos], ["Prueba exacta"] * cantidad)
                 self.assertEqual(pausa.call_args_list, [unittest.mock.call(2)] * (cantidad - 1))
                 aceptados = [e for e in fila["events"] if e["event"] == "SMS_ACEPTADO"]
                 self.assertEqual([e["smsAccepted"] for e in aceptados], list(range(1, cantidad + 1)))
                 self.assertEqual([e["smsIndex"] for e in aceptados], list(range(1, cantidad + 1)))
                 self.assertEqual(fila["events"][0]["smsRequested"], cantidad)
-                self.assertEqual(self.serial.formato["CMGF"], "0")
+                self.assertEqual(self.serial.formato, {"CMGF": "1", "CSCS": '"IRA"', "CSMP": "17,167,0,0"})
 
     def test_rechazo_segundo_detiene_tanda_y_conserva_aceptado_primero(self):
         resultado, _, pausa = self.ejecutar(respuestas=[b"+CMGS: 1\r\nOK\r\n", b"+CMS ERROR: 42\r\n"])
@@ -154,7 +156,7 @@ class TandasPanel(unittest.TestCase):
             self.assertTrue(at.disponible)
             return 1
 
-        self.o = puente.opciones({"servicio": "sms", "cantidad_sms": 3})
+        self.o = puente.opciones({"servicio": "sms", "cantidad_sms": 3, "red": "actual"})
         with patch.object(tanda_sms, "enviar_desde_modem", side_effect=advertir) as enviar, \
                 patch.object(tanda_sms, "time", SimpleNamespace(sleep=Mock())) as reloj:
             resultado = puente.prueba_fisica(self.o, self.id)
@@ -175,18 +177,84 @@ class TandasPanel(unittest.TestCase):
 
     def test_limites_invalidos_se_rechazan_antes_de_abrir_usb(self):
         for cantidad in (0, 6, -1, True, False, 1.0, "3", None):
-            with self.subTest(cantidad=cantidad), self.assertRaisesRegex(ValueError, "entero entre 1 y 5"):
+            with self.subTest(cantidad=cantidad), self.assertRaisesRegex(ValueError, "entre 1 y 5"):
                 puente.atender({"action": "run", "id": self.id, "options": {
                     "servicio": "sms", "cantidad_sms": cantidad, "destino_sms": "+12025550123"}})
         self.seleccionar.assert_not_called()
         self.abrir.assert_not_called()
 
-    def test_texto_de_160_caracteres_es_exacto_y_el_exceso_es_invalido(self):
-        for texto in ("A", "A" * 160, "  Mi prueba  "):
+    def test_texto_libre_y_largo_es_exacto_y_limites_son_tecnicos(self):
+        for texto in ("A", "A" * 161, "  Mi prueba  ", "Hola Luis :)", "Texto\n", "Texto\x1a", "Mañana á ☺"):
             self.assertEqual(puente.opciones({"tipo_demo": "texto", "texto_demo": texto}).muestra, texto)
-        for texto in ("", "A" * 161, "Texto\n", "Texto\x1a"):
+        for texto in ("", "A" * (152 * 255 + 1), "😀", "\ud800"):
             with self.subTest(texto=repr(texto)), self.assertRaises(ValueError):
                 puente.opciones({"tipo_demo": "texto", "texto_demo": texto})
+
+    def test_pdu_no_inyecta_controles_ni_publica_destino_en_bitacora(self):
+        texto = "Hola Luis :)\n¿Mañana? á\rAT+CMGS=1\x1a\x1b\x00"
+        resultado, fila, _ = self.ejecutar(1, texto=texto)
+        self.assertEqual(resultado["status"], "passed")
+        self.assertEqual(descodificar(self.serial.textos[0])["texto"], texto)
+        self.assertRegex(self.serial.textos[0], r"\A[0-9A-F]+\Z")
+        self.assertNotIn(self.o.destino_sms, str(fila))
+        self.assertNotIn(self.serial.textos[0], str(fila))
+        comando, = [c for c in self.serial.ordenes if c.startswith("AT+CMGS=")]
+        self.assertEqual(comando, f"AT+CMGS={len(bytes.fromhex(self.serial.textos[0])) - 1}")
+
+    def test_multipart_cuenta_mensajes_completos_y_referencias_distintas_por_copia(self):
+        texto = "Texto á con ñ y salto\n" * 8
+        n = len(analizar_texto(texto).partes)
+        resultado, fila, pausa = self.ejecutar(3, texto=texto)
+        self.assertEqual((resultado["smsRequested"], resultado["smsAccepted"]), (3, 3))
+        self.assertEqual(self.serial.cmgs, 3 * n)
+        decodificadas = [descodificar(pdu) for pdu in self.serial.textos]
+        referencias = []
+        for inicio in range(0, len(decodificadas), n):
+            mensaje = decodificadas[inicio:inicio + n]
+            self.assertEqual("".join(parte["texto"] for parte in mensaje), texto)
+            referencias.append(mensaje[0]["cabecera"][3:5])
+            self.assertTrue(all(p["cabecera"][3:5] == referencias[-1] for p in mensaje))
+        self.assertEqual(len(set(referencias)), 3)
+        aceptaciones = [e for e in fila["events"] if e["event"] == "SMS_ACEPTADO"]
+        partes = [e for e in fila["events"] if e["event"] == "SMS_PARTE_ACEPTADA"]
+        self.assertEqual(len(aceptaciones), 3)
+        self.assertEqual(len(partes), 3 * n)
+        self.assertEqual([e["smsAccepted"] for e in aceptaciones], [1, 2, 3])
+        self.assertEqual(pausa.call_count, 2)
+
+    def test_falla_segunda_parte_no_cuenta_mensaje_ni_envia_tercera(self):
+        for respuesta, estado in ((b"+CMS ERROR: 42\r\n", "failed"), (None, "uncertain")):
+            with self.subTest(estado=estado):
+                resultado, fila, pausa = self.ejecutar(3, texto="á" * 140,
+                    respuestas=[b"+CMGS: 1\r\nOK\r\n", respuesta])
+                self.assertEqual((resultado["status"], resultado["smsAccepted"]), (estado, 0))
+                self.assertEqual(self.serial.cmgs, 2)
+                self.assertEqual(sum(e["event"] == "SMS_PARTE_ACEPTADA" for e in fila["events"]), 1)
+                self.assertFalse(any(e["event"] == "SMS_ACEPTADO" for e in fila["events"]))
+                pausa.assert_not_called()
+
+    def test_recuperacion_entre_partes_confirmadas_es_parcial_no_incierta(self):
+        for evento_final, esperado in ((None, "failed"), ("ENVIO_SMS", "uncertain")):
+            with self.subTest(evento=evento_final):
+                self.id = str(uuid4())
+                o = puente.opciones({"servicio": "sms", "cantidad_sms": 1, "texto_demo": "á" * 140, "tipo_demo": "texto"})
+                with puente.RegistroPanel(self.carpeta, self.id, o) as log:
+                    log.emitir("APERTURA", "Inicio", id_ensayo=self.id, servicio="sms", red="actual")
+                    log.emitir("ENVIO_SMS", "Primera parte.", smsPartIndex=1, smsParts=3)
+                    log.emitir("SMS_PARTE_ACEPTADA", "Primera parte confirmada.", smsPartIndex=1, smsParts=3)
+                    if evento_final:
+                        log.emitir(evento_final, "Segunda parte.", smsPartIndex=2, smsParts=3)
+                fila = puente.leer_ensayo(log.ruta)
+                self.assertEqual((fila["status"], fila["smsAccepted"]), (esperado, 0))
+
+    def test_mensaje_completo_anterior_se_conserva_si_siguiente_queda_parcial(self):
+        resultado, fila, pausa = self.ejecutar(3, texto="á" * 71,
+            respuestas=[b"+CMGS: 1\r\nOK\r\n", b"+CMGS: 2\r\nOK\r\n",
+                        b"+CMGS: 3\r\nOK\r\n", None])
+        self.assertEqual((resultado["status"], resultado["smsAccepted"]), ("uncertain", 1))
+        self.assertEqual(self.serial.cmgs, 4)
+        self.assertEqual(sum(e["event"] == "SMS_ACEPTADO" for e in fila["events"]), 1)
+        pausa.assert_called_once_with(2)
 
     def test_recupera_tanda_interrumpida_y_reconcilia_finish_con_evidencia_durable(self):
         casos = [(1, None, "failed"), (1, "pendiente", "uncertain"), (1, "rechazado", "failed"),

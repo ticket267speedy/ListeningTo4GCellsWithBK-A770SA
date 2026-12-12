@@ -42,8 +42,9 @@ function PaisSelector({value, onChange, error}) {
   return <div className="field country-picker" ref={root}
     onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);}}>
     <span id="sms-country-label">País</span>
-    <button ref={button} type="button" role="combobox" aria-expanded={open} aria-controls="sms-countries"
+    <button ref={button} id="sms-country" type="button" role="combobox" aria-expanded={open} aria-controls="sms-countries"
       aria-haspopup="listbox" aria-labelledby="sms-country-label sms-country-value" aria-invalid={!!error}
+      aria-describedby={error ? "sms-country-error" : undefined}
       aria-activedescendant={open ? `sms-country-${entries[active][0]}` : undefined}
       className="country-trigger" onKeyDown={keyDown} onClick={()=>{setActive(Math.max(0,entries.findIndex(([code])=>code===value)));setOpen(!open);}}>
       {paisesSms[value] && <Bandera pais={value}/>}<span id="sms-country-value">{paisesSms[value] ?? "Selecciona país"}</span>
@@ -55,11 +56,11 @@ function PaisSelector({value, onChange, error}) {
         <Bandera pais={code}/><span>{label}</span>
       </li>)}
     </ul>}
-    {error && <small className="field-error" role="alert">{error}</small>}
+    {error && <small id="sms-country-error" className="field-error" role="alert">{error}</small>}
   </div>;
 }
 
-export default function SmsDestination({campos, change, attempted}) {
+export default function SmsDestination({campos, change, attempted, serverError}) {
   const [touched, setTouched] = useState({});
   const [pasteError, setPasteError] = useState("");
   const [areaOpen, setAreaOpen] = useState(false);
@@ -69,7 +70,8 @@ export default function SmsDestination({campos, change, attempted}) {
   const limits = limitesSms[campos.pais] ?? limitesSms.PE;
   const hasArea = limits.area > 0;
   const full = validarNumeroSms(campos), partial = erroresEdicionSms(campos);
-  const fieldError = key => partial[key] || ((attempted || (touched[key] && campos[key])) && full.errores[key]) || "";
+  const fieldError = key => (pasteError.field === key && pasteError.message) || partial[key]
+    || ((attempted || (touched[key] && campos[key])) && full.errores[key]) || (key === "numero" && serverError) || "";
   const catalog = areas[campos.pais] ?? [];
   const matches = (campos.area?.length ?? 0) >= 2 ? catalog.filter(a=>a.codigo.startsWith(campos.area)) : [];
   const region = catalog.find(a=>a.codigo===campos.area)?.region;
@@ -84,14 +86,14 @@ export default function SmsDestination({campos, change, attempted}) {
   function update(next) { setPasteError(""); change(next); }
   function edit(part, value) {
     const cleaned = sinSeparadores(value);
-    if (cleaned.length > limits[part]) { setPasteError(`Máximo ${limits[part]} dígitos en ${part === "area" ? "el área":"el número"}.`); return; }
+    if (cleaned.length > limits[part]) { setPasteError({field:part, message:`Máximo ${limits[part]} dígitos en ${part === "area" ? "el área":"el número"}.`}); return; }
     update({...campos,[part]:cleaned});
     if (part === "area") { setAreaOpen(true); setActiveArea(0); }
   }
   function paste(event, part) {
     event.preventDefault();
     const result = prepararPegadoSms(campos, part, event.clipboardData.getData("text"));
-    if (result.error) { setPasteError(result.error); return; }
+    if (result.error) { setPasteError({field:part, message:result.error}); return; }
     update(result.campos); setAreaOpen(false); setTouched({});
   }
   function selectArea(index) {
@@ -112,7 +114,7 @@ export default function SmsDestination({campos, change, attempted}) {
       {hasArea && <div className="field area-picker">
         <label htmlFor="sms-area">{campos.pais === "BR" ? "DDD":"Área"}</label>
         <input id="sms-area" type="tel" inputMode="numeric" autoComplete="off" maxLength={limits.area}
-          value={campos.area ?? ""} placeholder={campos.pais === "BR" ? "11":"202"}
+          value={campos.area ?? ""} placeholder={campos.pais === "BR" ? "Ej. 11":"Ej. 202"}
           role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOpen} aria-controls="sms-area-options"
           aria-activedescendant={suggestionsOpen ? `sms-area-${matches[Math.min(activeArea,matches.length-1)].codigo}`:undefined}
           aria-invalid={!!fieldError("area")} aria-describedby={fieldError("area") ? "sms-area-error":undefined}
@@ -129,14 +131,13 @@ export default function SmsDestination({campos, change, attempted}) {
       </div>}
       <label className="field"><span>{campos.pais === "US" ? "Número local":"Celular"}</span>
         <input ref={numberInput} id="sms-number" type="tel" inputMode="numeric" autoComplete="off"
-          maxLength={limits.numero} value={campos.numero} placeholder={campos.pais === "US" ? "5550123":"987654321"}
+          maxLength={limits.numero} value={campos.numero} placeholder={campos.pais === "US" ? "Ej. 5550123":"Ej. 987654321"}
           aria-invalid={!!fieldError("numero")} aria-describedby={fieldError("numero") ? "sms-number-error":undefined}
           onChange={e=>edit("numero",e.target.value)} onPaste={e=>paste(e,"numero")}
           onBlur={()=>setTouched(t=>({...t,numero:true}))}/>
         {fieldError("numero") && <small id="sms-number-error" className="field-error" role="alert">{fieldError("numero")}</small>}
       </label>
     </div>
-    {pasteError && <p className="field-error" role="alert">{pasteError}</p>}
     {(full.valido || region) && <p className="phone-result">
       {full.valido && <strong>{full.e164}</strong>}{full.valido && region ? " — ":""}{region}
     </p>}

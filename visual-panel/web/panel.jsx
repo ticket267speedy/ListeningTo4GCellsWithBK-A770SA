@@ -2,12 +2,12 @@ import React, {useCallback, useEffect, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {agruparEventos, describirComando, etiquetaRespuesta, observacion} from "./eventos.mjs";
 import {separarNumeroSms, componerNumeroSms, validarNumeroSms, puertosAtDisponibles} from "./numero_sms.mjs";
+import {redesEnsayo, etiquetasRed, normalizarOpciones, seleccionarPuerto, mensajeValidez, enfocarError} from "./formulario.mjs";
 import SmsDestination from "./destino_sms.jsx";
 import logo from "./ohm.png";
 import "./panel.css";
 
 const services = {sms: "SMS", ping: "Ping ICMP", http: "HTTP GET", celdas: "Observación de celdas"};
-const networks = {actual: "Actual", auto: "Automática", gsm: "GSM · 2G", lte: "LTE · 4G"};
 const cellColumns = {role: "Función", operator: "Operador", technology: "Tecnología", plmn: "PLMN", tac: "TAC", tai: "TAI", eci: "ECI", pci: "PCI", earfcn: "EARFCN", rsrp: "RSRP", rsrq: "RSRQ"};
 const statuses = {connecting: "Comprobando placa", running: "En ejecución", passed: "Correcto", failed: "Fallido", uncertain: "Incierto"};
 const trialStatus = run => run.service === "celdas" && run.status === "passed"
@@ -28,56 +28,65 @@ async function api(path, payload) {
   if (!response.ok) {
     const error = new Error(data.error || "No se pudo completar la petición.");
     error.status = response.status;
+    error.field = data.field;
+    error.fields = data.errors;
     throw error;
   }
   return data;
 }
 
-function Field({title, ...props}) {
-  return <label className="field"><span>{title}</span><input {...props}/></label>;
+function Field({title, error, multiline, ...props}) {
+  const Control = multiline ? "textarea" : "input";
+  return <label className={"field"+(multiline ? " wide" : "")}><span>{title}</span>
+    <Control {...props} aria-invalid={!!error} aria-describedby={error ? props.id+"-error" : undefined}/>
+    {error && <small id={props.id+"-error"} className="field-error" role="alert">{error}</small>}</label>;
 }
 
-function Choice({title, items, value, onChange}) {
+function Choice({title, items, value, onChange, name, error, ...props}) {
   return <label className="field"><span>{title}</span>
-    <select value={value} onChange={e => onChange(e.target.value)}>
+    <select {...props} id={name} name={name} value={value} onChange={e => onChange(e.target.value)}
+      aria-invalid={!!error} aria-describedby={error ? name+"-error" : undefined}>
       {Object.entries(items).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select></label>;
+    </select>{error && <small id={name+"-error"} className="field-error" role="alert">{error}</small>}</label>;
 }
 
-function Fields({opts, change, ports, portsLoaded, refresh, portInfo, baudRates, phone, changePhone, phoneAttempted}) {
+function Fields({opts, change, ports, portsLoaded, refresh, portInfo, baudRates, phone, changePhone, phoneAttempted, errors}) {
   const cells = opts.servicio === "celdas";
-  const select = (key, title, items) => <Choice title={title} items={items} value={opts[key]} onChange={val => change(key,val)}/>;
-  const input = (key, title, props={}) => <Field title={title} value={opts[key] ?? ""} autoComplete="off" {...props}
+  const select = (key, title, items) => <Choice name={key} title={title} items={items} value={opts[key]} error={errors[key]} onChange={val => change(key,val)}/>;
+  const input = (key, title, props={}) => <Field name={key} id={key} title={title} value={opts[key] ?? ""} error={errors[key]} autoComplete="off" {...props}
     onChange={e => change(key, e.target.type === "number" && e.target.value !== "" ? e.target.valueAsNumber : e.target.value)}/>;
   const num = (key, title, min, max, step=1) => input(key,title,{type:"number",min,max,step,required:true});
   return <>
     <div className="group"><h3>Conexión</h3>
       <div className="fields">
-        {cells ? <p className="hint wide">Tecnología y operador se detectan durante la observación.</p> : select("red","Preferencia de red",networks)}
+        {cells ? <p className="hint wide">Tecnología y operador se detectan durante la observación.</p> : select("red","Preferencia de red",redesEnsayo)}
         <label className="field"><span>Velocidad del puerto (baud)</span>
-          <select value={opts.baudios} aria-describedby="baud-help" onChange={e => change("baudios", Number(e.target.value))}>
+          <select name="baudios" id="baudios" value={opts.baudios} aria-invalid={!!errors.baudios}
+            aria-describedby={errors.baudios ? "baud-help baudios-error" : "baud-help"} onChange={e => change("baudios", Number(e.target.value))}>
             {baudRates.map(rate => <option key={rate} value={rate}>{rate}</option>)}
-          </select></label>
+          </select>{errors.baudios && <small id="baudios-error" className="field-error" role="alert">{errors.baudios}</small>}</label>
         <p className="hint wide" id="baud-help">En UART, emisor y receptor deben usar la misma velocidad.</p>
         <div className="wide port-line"><label className="field"><span>Puerto AT</span>
-          <select value={opts.puerto ?? ""} onChange={e => change("puerto", e.target.value || null)}>
-            <option value="">Detectar un único puerto AT</option>
-            {opts.puerto && !ports.some(p => p.puerto === opts.puerto) && <option value={opts.puerto} disabled>
-              {opts.puerto} · {portsLoaded ? "no disponible en el inventario" : "pendiente de búsqueda"}
+          <select name="puerto" id="puerto" value={opts.puerto ?? ""} aria-invalid={!!errors.puerto}
+            aria-describedby={errors.puerto ? "puerto-error" : undefined} onChange={e => change("puerto", e.target.value || null)}>
+            {(!portsLoaded || ports.length !== 1) && <option value="" disabled>
+              {!portsLoaded ? "Buscando puertos…" : ports.length ? "Selecciona un puerto AT" : "Sin candidatos AT SIMCom"}
             </option>}
             {ports.map(p => <option key={p.puerto} value={p.puerto}>{p.puerto} · {p.descripcion}</option>)}
-          </select></label><button className="light" type="button" onClick={refresh}>Buscar puertos</button>
+          </select>{errors.puerto && <small id="puerto-error" className="field-error" role="alert">{errors.puerto}</small>}</label>
+          <button className="light" type="button" onClick={refresh}>Buscar puertos</button>
         </div>
         {portInfo && <p className="hint wide" role="status">{portInfo}</p>}
       </div>
     </div>
     {opts.servicio === "sms" && <div className="group"><h3>Mensaje de prueba</h3>
       <div className="fields">
-        <SmsDestination campos={phone} change={changePhone} attempted={phoneAttempted}/>
+        <SmsDestination campos={phone} change={changePhone} attempted={phoneAttempted} serverError={errors.destino_sms}/>
         {select("tipo_demo","Tipo de muestra",{telemetria:"Telemetría",texto:"Texto"})}
-        <Choice title="Cantidad de SMS" items={{1:"1 SMS",2:"2 SMS",3:"3 SMS",4:"4 SMS",5:"5 SMS"}}
-          value={opts.cantidad_sms ?? 1} onChange={value=>change("cantidad_sms",Number(value))}/>
-        {opts.tipo_demo === "texto" && input("texto_demo","Texto de la muestra",{required:true})}
+        <Choice name="cantidad_sms" title="Cantidad de SMS" items={{1:"1 SMS",2:"2 SMS",3:"3 SMS",4:"4 SMS",5:"5 SMS"}}
+          value={opts.cantidad_sms ?? 1} error={errors.cantidad_sms} onChange={value=>change("cantidad_sms",Number(value))}/>
+        {opts.tipo_demo === "texto" && input("texto_demo","Texto de la muestra",{required:true,multiline:true,rows:1,
+          error: !String(opts.texto_demo ?? "").trim() ? "Escribe el texto de la muestra." : errors.texto_demo})}
         {opts.tipo_demo === "telemetria" && <>
           {num("rpm","Revoluciones (rpm)",0)}{num("temperatura_c","Temperatura (°C)",undefined,undefined,"any")}
           {num("bateria_v","Batería (V)",0,undefined,"any")}{num("velocidad_kmh","Velocidad (km/h)",0,undefined,"any")}
@@ -152,7 +161,7 @@ function RunHeading({run}) {
   return <><div className="run-title"><strong>{services[run.service] ?? run.service}</strong>
     <span className={"badge "+run.status}>{trialStatus(run)}</span></div>
     <p className="run-meta">Inicio · <time dateTime={run.started}>{dateTime(run.started)}</time>
-      {run.service !== "celdas" && networks[run.red] && <> · Red {networks[run.red]}</>}</p></>;
+      {run.service !== "celdas" && etiquetasRed[run.red] && <> · Red {etiquetasRed[run.red]}</>}</p></>;
 }
 
 function SmsProgress({run}) {
@@ -328,6 +337,8 @@ function App() {
   const [preview, setPreview] = useState(null);
   const [action, setAction] = useState("");
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [attention, setAttention] = useState(null);
   const [preparationError, setPreparationError] = useState(false);
   const [online, setOnline] = useState(false);
   const [ports, setPorts] = useState([]);
@@ -341,6 +352,51 @@ function App() {
   const revision = useRef(0);
   const nextPoll = useRef(null);
   const pollNow = useRef(null);
+  const optionsRef = useRef(null);
+  const inventoryRef = useRef({ports: [], loaded: false});
+  const portRequest = useRef(0);
+  const formRef = useRef(null);
+  const errorRef = useRef(null);
+  const connectionErrorRef = useRef(null);
+  const lastConnectionError = useRef(null);
+  const receivedState = useRef(false);
+
+  useEffect(() => {
+    if (!attention) return;
+    let target = attention.field === "general" ? errorRef.current
+      : attention.field === "destino_sms" ? formRef.current?.querySelector('.sms-destination [aria-invalid="true"]')
+        : formRef.current?.elements.namedItem(attention.field);
+    if (!target && attention.field === "destino_sms") target = document.getElementById("sms-number");
+    enfocarError(target);
+  }, [attention]);
+
+  useEffect(() => {
+    const id = state.lastError?.id;
+    if (id && lastConnectionError.current && id !== lastConnectionError.current) enfocarError(connectionErrorRef.current);
+    lastConnectionError.current = id || "none";
+  }, [state.lastError?.id]);
+
+  const focusError = field => setAttention({field});
+  const updateOptions = useCallback(options => { optionsRef.current = options; setOpts(options); }, []);
+  const invalidate = useCallback(() => {
+    revision.current++;
+    setPreview(null); setError(""); setPreparationError(false);
+  }, []);
+
+  function showFailure(failure, preparation = false) {
+    const candidates = {...failure.fields, ...(failure.field ? {[failure.field]: failure.message} : {})};
+    const fields = Object.fromEntries(Object.entries(candidates).filter(([field, message]) =>
+      typeof message === "string" && (field === "destino_sms" || formRef.current?.elements.namedItem(field))));
+    setPreparationError(preparation);
+    setFieldErrors(fields);
+    if (Object.keys(fields).length) {
+      setError("");
+      focusError(fields.destino_sms ? "destino_sms" : Object.keys(fields)[0]);
+    } else {
+      setError(failure.message);
+      focusError("general");
+    }
+  }
 
   useEffect(() => {
     const navigate = () => setRoute(locationView());
@@ -357,7 +413,13 @@ function App() {
       polling = true;
       try {
         const data = await api("state");
-        if (mounted) { setState(data); setOnline(true); }
+        if (mounted) {
+          if (!receivedState.current) {
+            lastConnectionError.current = data.lastError?.id || "none";
+            receivedState.current = true;
+          }
+          setState(data); setOnline(true);
+        }
       } catch { if (mounted) setOnline(false); }
       finally {
         polling = false;
@@ -374,62 +436,91 @@ function App() {
     try {
       const data = await api("defaults");
       setBaudRates(data.baudRates);
-      setOpts(data.options);
+      const inventory = inventoryRef.current;
+      updateOptions(seleccionarPuerto(normalizarOpciones(data.options), inventory.ports, inventory.loaded));
       setPhone(separarNumeroSms(data.options.destino_sms));
       setPhoneAttempted(false);
+      setFieldErrors({});
     }
-    catch (e) { setError(e.message); }
-  }, []);
+    catch (e) { setError(e.message); setAttention({field: "general"}); }
+  }, [updateOptions]);
   useEffect(() => { loadOptions(); }, [loadOptions]);
 
-  function invalidate() { revision.current++; setPreview(null); setError(""); setPreparationError(false); }
   function change(key, value) {
+    if (optionsRef.current?.[key] === value) return;
     invalidate();
-    setOpts(prev => {
-      const changed = {...prev,[key]:value};
-      if (key === "autenticacion" && value === "ninguna") { changed.usuario_apn = ""; changed.clave_apn = ""; }
-      if (key === "perfil_datos" && value !== "personalizado") {
-        changed.autenticacion = "ninguna"; changed.usuario_apn = ""; changed.clave_apn = "";
-      }
-      return changed;
-    });
+    setFieldErrors(previous => key === "servicio" ? {} : {...previous, [key]: undefined});
+    const changed = normalizarOpciones({...optionsRef.current,[key]:value});
+    if (key === "autenticacion" && value === "ninguna") { changed.usuario_apn = ""; changed.clave_apn = ""; }
+    if (key === "perfil_datos" && value !== "personalizado") {
+      changed.autenticacion = "ninguna"; changed.usuario_apn = ""; changed.clave_apn = "";
+    }
+    updateOptions(changed);
   }
 
   function changePhone(campos) {
     invalidate();
+    setFieldErrors(previous => ({...previous, destino_sms: undefined}));
     setPhone(campos);
-    setOpts(prev => ({...prev, destino_sms: componerNumeroSms(campos)}));
+    updateOptions({...optionsRef.current, destino_sms: componerNumeroSms(campos)});
   }
 
   const listPorts = useCallback(async () => {
+    const request = ++portRequest.current;
+    setError("");
     setPortInfo("Buscando puertos…");
     try {
       const data = puertosAtDisponibles((await api("ports")).ports);
+      if (request !== portRequest.current) return;
+      inventoryRef.current = {ports: data, loaded: true};
       setPorts(data);
       setPortsLoaded(true);
-      setPortInfo(data.length ? `${data.length} ${data.length === 1 ? "puerto AT identificado" : "puertos AT identificados"}. La respuesta de la placa se comprueba al ejecutar.`
-        : "No hay puertos AT SIMCom en el inventario. Conecta la placa y vuelve a buscar.");
-    } catch (e) { setPortInfo(e.message); }
-  }, []);
+      const previous = optionsRef.current;
+      const selected = seleccionarPuerto(previous, data, true);
+      if (selected !== previous) {
+        invalidate();
+        setFieldErrors(errors => ({...errors, puerto: undefined}));
+        updateOptions(selected);
+      }
+      setPortInfo(data.length ? `${data.length === 1 ? "Un candidato AT SIMCom seleccionado" : `${data.length} candidatos AT SIMCom. Selecciona el puerto de la placa`}. La identidad A7670 se comprueba al ejecutar.`
+        : "No hay candidatos AT SIMCom en el inventario. Conecta la placa y vuelve a buscar.");
+    } catch (e) {
+      if (request === portRequest.current) { setPortInfo(""); setError(e.message); setAttention({field: "general"}); }
+    }
+  }, [invalidate, updateOptions]);
   useEffect(() => { listPorts(); }, [listPorts]);
 
   async function prepare(e) {
     e.preventDefault();
     if (lock.current) return;
     setPreparationError(false);
+    const errors = {};
+    for (const input of formRef.current.elements) {
+      if (input.name && input.willValidate && !input.validity.valid) errors[input.name] = mensajeValidez(input);
+    }
+    if (opts.servicio === "sms" && opts.tipo_demo === "texto" && !String(opts.texto_demo ?? "").trim()) {
+      errors.texto_demo = "Escribe el texto de la muestra.";
+    }
+    if (!portsLoaded) errors.puerto = "Espera a que termine la búsqueda de puertos.";
+    else if (!opts.puerto || !ports.some(p => p.puerto === opts.puerto)) {
+      errors.puerto = ports.length ? "Selecciona un puerto AT del inventario." : "No hay candidatos AT SIMCom. Conecta la placa y pulsa Buscar puertos.";
+    }
+    setFieldErrors(errors);
     if (opts.servicio === "sms") {
       setPhoneAttempted(true);
       if (!validarNumeroSms(phone).valido) {
         setPreview(null);
         setPreparationError(true);
-        setError("Revisa el destinatario en Mensaje de prueba. No se abrió el puerto ni se envió un SMS.");
+        setError("");
+        focusError("destino_sms");
         return;
       }
     }
-    if (portsLoaded && opts.puerto && !ports.some(p => p.puerto === opts.puerto)) {
+    if (Object.keys(errors).length) {
       setPreview(null);
       setPreparationError(true);
-      setError("El puerto seleccionado ya no aparece como AT de SIMCom. Pulsa Buscar puertos y elige uno del inventario. No se inició el ensayo.");
+      setError("");
+      focusError(Object.keys(errors)[0]);
       return;
     }
     lock.current = true; setAction("preview"); setError(""); setPreview(null);
@@ -440,7 +531,7 @@ function App() {
         : {...opts, destino_sms: opts.servicio === "sms" ? validarNumeroSms(phone).e164 : ""};
       const result = await api("preview",{options});
       if (current === revision.current) setPreview(result);
-    } catch (e) { if (current === revision.current) { setError(e.message); setPreparationError(true); } }
+    } catch (e) { if (current === revision.current) showFailure(e, true); }
     finally { lock.current = false; setAction(""); }
   }
 
@@ -453,7 +544,7 @@ function App() {
     try {
       await api("run",{token});
     } catch (e) {
-      setError(e.message + " Revisa el monitor antes de iniciar otro ensayo.");
+      showFailure(new Error(e.message + " Revisa el monitor antes de iniciar otro ensayo."));
     } finally {
       await pollNow.current?.();
       lock.current = false; setAction("");
@@ -472,7 +563,7 @@ function App() {
       if (stopLock.current === run.id) {
         stopLock.current = null;
         setStoppingId(null);
-        if (e.status !== 409) setError(e.message);
+        if (e.status !== 409) showFailure(e);
       }
     } finally {
       await pollNow.current?.();
@@ -500,13 +591,13 @@ function App() {
       : <div className="archive"><p className="card" role="status">{state.hasSuccessfulTrials === false
           ? "El historial estará disponible tras el primer ensayo correcto." : "Esperando el estado del panel…"}</p></div>) :
     <div className="layout"><section className="card setup"><h2>Configurar ensayo</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      {opts ? <form onSubmit={prepare}>
+      {error && <p ref={errorRef} className="error" role="alert" tabIndex="-1">{error}</p>}
+      {opts ? <form ref={formRef} noValidate onSubmit={prepare}>
         <fieldset disabled={!!action || !!state.active}><div className="service-choice">
-          <Choice title="Servicio" value={opts.servicio} items={services} onChange={v => change("servicio",v)}/>
+          <Choice name="servicio" title="Servicio" value={opts.servicio} items={services} error={fieldErrors.servicio} onChange={v => change("servicio",v)}/>
         </div>
         <Fields opts={opts} change={change} ports={ports} portsLoaded={portsLoaded} refresh={listPorts} portInfo={portInfo} baudRates={baudRates}
-          phone={phone} changePhone={changePhone} phoneAttempted={phoneAttempted}/>
+          phone={phone} changePhone={changePhone} phoneAttempted={phoneAttempted} errors={fieldErrors}/>
         <button className="primary" disabled={!online} type="submit">{action === "preview" ? "Validando…" : "Preparar vista previa"}</button>
         </fieldset></form> : <button className="light" onClick={loadOptions}>Cargar configuración</button>}
     </section><aside>
@@ -526,7 +617,7 @@ function App() {
           <button type="button" className="stop" disabled={stopping || !online} onClick={stopObservation}>Detener observación</button>
           {stopping && <p className="hint" role="status">Deteniendo: termina la lectura pendiente.</p>}
         </div>}
-        {state.lastError && <div key={state.lastError.id} className="connection-error" role="alert">
+        {state.lastError && <div ref={connectionErrorRef} key={state.lastError.id} className="connection-error" role="alert" tabIndex="-1">
           <div><strong>Error de conexión con la placa</strong><time>{clock(state.lastError.time)}</time></div>
           <p>{state.lastError.detail}</p></div>}
         {(current || !state.lastError) && <RunSummary run={current} historyAvailable={state.hasSuccessfulTrials === true}/>}
