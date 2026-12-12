@@ -17,6 +17,7 @@ class TerminalAT:
         self.proteger_sesion_lte = False
         self.registro_paquetes = None
         self.total_enviadas = 0
+        self.bytes_recibidos = 0
 
     def leer_linea(self, limite, *, admitir_prompt=False):
         """Conserva fragmentos entre lecturas, incluso URC posteriores al OK."""
@@ -35,7 +36,9 @@ class TerminalAT:
             if len(self.buffer) > 4096:
                 raise FalloPrueba("Línea AT sin terminador. Se cierra el puerto.")
             cantidad = min(self.puerto.in_waiting or 1, 1024)
-            self.buffer.extend(self.puerto.read(cantidad))
+            recibidos = self.puerto.read(cantidad)
+            self.bytes_recibidos += len(recibidos)
+            self.buffer.extend(recibidos)
         return None
 
     def comprobar_aviso_critico(self, linea):
@@ -63,6 +66,7 @@ class TerminalAT:
         if self.puerto.write(envio) != len(envio):
             raise FalloPrueba("Escritura serie incompleta.")
         self.total_enviadas += 1
+        bytes_antes = self.bytes_recibidos
         limite = time.monotonic() + segundos
         datos = []
         aceptada = False
@@ -72,6 +76,15 @@ class TerminalAT:
             linea = self.leer_linea(limite)
             if linea is None:
                 falta = "resultado diferido" if aceptada else "terminal de la orden"
+                if comando == "AT" and self.total_enviadas == 1 and not aceptada:
+                    recibidos = self.bytes_recibidos - bytes_antes
+                    if recibidos == 0:
+                        detalle = "no se recibieron bytes de respuesta (0 bytes)"
+                    elif self.buffer.strip() and not re.search(rb"[\r\n]", self.buffer):
+                        detalle = f"la respuesta quedó incompleta, sin fin de línea ({recibidos} bytes recibidos)"
+                    else:
+                        detalle = f"se recibieron {recibidos} bytes sin una confirmación AT reconocible"
+                    raise FalloPrueba(f"AT agotó {segundos:g} s. El puerto se abrió, pero {detalle}. Fin de la sesión.")
                 raise FalloPrueba(f"{comando} agotó {segundos:g} s esperando el {falta}. Fin de la sesión.")
             if linea == comando:
                 continue  # Eco local habilitado en ciertos firmwares.
