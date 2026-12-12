@@ -9,24 +9,63 @@ from red_celular import modo_actual, usar_red
 from terminal_at import FalloPrueba
 
 
-def red_registrada(at, seleccion, limite):
+# Campos de CPSI documentados en A76XX AT Command Manual V1.09, sección 4.2.9.
+MODOS_SISTEMA = {"no service", "gsm", "wcdma", "lte"}
+MODOS_OPERACION = {"unknown", "online", "offline", "factory test mode", "reset", "low power mode", "flight mode"}
+
+
+class PreparacionPendiente(FalloPrueba):
+    """Una lectura AT válida todavía no confirma el portador inicial."""
+
+    def __init__(self, mensaje, fase="registro"):
+        super().__init__(mensaje)
+        self.fase = fase
+
+
+def plazo_restante(limite):
+    if limite is None:
+        return 10
+    restante = limite - time.monotonic()
+    if restante <= 0:
+        raise FalloPrueba("Terminó la ventana de preparación del registro y contexto IP.")
+    return min(10, restante)
+
+
+def red_registrada(at, seleccion, limite, *, permitir_pendiente=False):
     sistema, operador = radio(at, limite=limite)
+    if (len(sistema) < 2 or sistema[0].lower() not in MODOS_SISTEMA
+            or sistema[1].lower() not in MODOS_OPERACION):
+        at.disponible = False
+        raise FalloPrueba("CPSI no contiene una tecnología y un estado reconocibles.")
+    if (operador[0] not in ("0", "1", "2", "3", "4")
+            or (len(operador) > 1 and operador[1] not in ("", "0", "1", "2"))
+            or (len(operador) > 3 and operador[3] and not operador[3].isdigit())):
+        at.disponible = False
+        raise FalloPrueba("COPS contiene un modo, formato o acceso malformado.")
     tecnologia = sistema[0].lower()
     if tecnologia not in ("gsm", "lte") or sistema[1].lower() != "online":
+        if permitir_pendiente:
+            raise PreparacionPendiente("La radio todavía no confirma GSM o LTE en línea.")
         return None
     if seleccion in ("gsm", "lte") and seleccion != tecnologia:
+        if permitir_pendiente:
+            raise PreparacionPendiente(f"La radio informa {tecnologia}; se espera la selección {seleccion}.")
         return None
     acceso = ("7",) if tecnologia == "lte" else ("0", "1", "3")
     if len(operador) < 4 or not operador[2] or operador[3] not in acceso:
+        if permitir_pendiente:
+            raise PreparacionPendiente(f"El operador todavía no confirma un acceso compatible con {tecnologia}.")
         return None
     # CGREG es el registro de paquetes GPRS/EDGE. CEREG observa EPS en LTE.
     nombre = "CEREG" if tecnologia == "lte" else "CGREG"
-    plazo = min(10, limite - time.monotonic())
-    if plazo <= 0:
-        raise FalloPrueba("Terminó la ventana de registro de paquetes.")
-    estado = int(campos(at.dato(f"AT+{nombre}?", REGISTRO.replace("CEREG", nombre), segundos=plazo))[1])
+    estado = int(campos(at.dato(f"AT+{nombre}?", REGISTRO.replace("CEREG", nombre),
+                               segundos=plazo_restante(limite)))[1])
+    at.emitir("REGISTRO", f"{nombre}={estado}.", dominio=nombre, estado=estado)
     if estado in (1, 5):
         return tecnologia
+    if permitir_pendiente:
+        # El estado 3 describe el rechazo actual, no cuánto tiempo durará.
+        raise PreparacionPendiente(f"{nombre}={estado}. Sin registro de paquetes compatible todavía.")
     if estado not in (0, 2, 4):
         raise FalloPrueba(f"{nombre}={estado}. La red rechazó o limitó el servicio de datos.")
     return None
@@ -34,28 +73,69 @@ def red_registrada(at, seleccion, limite):
 
 def esperar_paquetes(at, seleccion, segundos):
     limite = time.monotonic() + segundos
+    ultimo = "Sin registro de paquetes compatible."
     while time.monotonic() < limite:
-        tecnologia = red_registrada(at, seleccion, limite)
-        if tecnologia:
-            return tecnologia
+        try:
+            return red_registrada(at, seleccion, limite, permitir_pendiente=True)
+        except PreparacionPendiente as error:
+            ultimo = str(error)
+            at.emitir("ESPERA", ultimo)
         time.sleep(max(0, min(5, limite - time.monotonic())))
-    raise FalloPrueba(f"Sin registro de paquetes para la selección {seleccion} en {segundos} s.")
+    raise FalloPrueba(f"Sin registro de paquetes para la selección {seleccion} en {segundos} s. {ultimo}")
 
 
-def comprobar_contexto(at, *, activar_gsm=False):
-    if not adjunto(at):
-        raise FalloPrueba("La red no confirmó el attach de paquetes.")
-    conectados = activos(at)
+def activar_contexto_gsm(at, limite=None):
+    # El modo exclusivo 13 evita que la placa pase a LTE antes de CGACT=1,1.
+    # El manual prohíbe esta activación manual del CID 1 en LTE.
+    if modo_actual(at, segundos=plazo_restante(limite)) != 13:
+        raise FalloPrueba("Se requiere modo GSM exclusivo para activar manualmente el CID 1.")
+    at.orden("AT+CGACT=1,1", segundos=plazo_restante(limite))
+
+
+def comprobar_contexto(at, *, activar_gsm=False, limite=None, permitir_pendiente=False):
+    def pendiente(mensaje, fase):
+        if permitir_pendiente:
+            raise PreparacionPendiente(mensaje, fase)
+        raise FalloPrueba(mensaje)
+
+    if not adjunto(at, segundos=plazo_restante(limite)):
+        pendiente("La red no confirmó el attach de paquetes.", "attach")
+    conectados = activos(at, segundos=plazo_restante(limite))
     if "1" not in conectados and activar_gsm:
-        # El modo exclusivo 13 evita que la placa pase a LTE antes de CGACT=1,1.
-        # El manual prohíbe esta activación manual del CID 1 en LTE.
-        if modo_actual(at) != 13:
-            raise FalloPrueba("Se requiere modo GSM exclusivo para activar manualmente el CID 1.")
-        at.orden("AT+CGACT=1,1", segundos=10)
-        conectados = activos(at)
+        activar_contexto_gsm(at, limite)
+        conectados = activos(at, segundos=plazo_restante(limite))
     if "1" not in conectados:
-        raise FalloPrueba("CID 1 inactivo. Para una activación manual en GPRS/EDGE elige RED='gsm'.")
-    return conectados, direccion(at)
+        pendiente("CID 1 inactivo. Para una activación manual en GPRS/EDGE elige RED='gsm'.", "cid1")
+    ip = direccion(at, segundos=plazo_restante(limite), permitir_pendiente=permitir_pendiente)
+    if ip is None:
+        pendiente("El CID 1 carece de una IPv4 utilizable para la prueba de datos.", "ipv4")
+    return conectados, ip
+
+
+def preparar_datos(at, seleccion, segundos):
+    """Registro, attach y contexto inicial consumen una sola ventana de espera."""
+    limite = time.monotonic() + segundos
+    activacion_gsm = False
+    ultimo = "Sin registro de paquetes compatible."
+    while time.monotonic() < limite:
+        tecnologia = None
+        try:
+            tecnologia = red_registrada(at, seleccion, limite, permitir_pendiente=True)
+            iniciales, ip = comprobar_contexto(at, limite=limite, permitir_pendiente=True)
+            # El registro leído antes de esperar el contexto puede haber cambiado.
+            # La consulta nueva debe confirmar la misma tecnología antes del tráfico.
+            red_registrada(at, tecnologia, limite, permitir_pendiente=True)
+            plazo_restante(limite)
+            return tecnologia, iniciales, ip
+        except PreparacionPendiente as error:
+            ultimo = str(error)
+            at.emitir("ESPERA", ultimo, fase=error.fase)
+            if error.fase == "cid1" and seleccion == tecnologia == "gsm" and not activacion_gsm:
+                activar_contexto_gsm(at, limite)
+                activacion_gsm = True
+        # Sólo estados válidos pendientes llegan aquí; un error AT sale sin reintento.
+        time.sleep(max(0, min(5, limite - time.monotonic())))
+    raise FalloPrueba(f"Sin registro y contexto IP preparados para {seleccion} en {segundos} s. {ultimo}")
 
 
 def ejecutar_datos(at, o):
@@ -68,10 +148,9 @@ def ejecutar_datos(at, o):
             configurar_perfil(at, previo, False, apn, auth)
         elif previo[0] not in ("IP", "IPV4V6"):
             raise FalloPrueba("El perfil actual del CID 1 no incluye IPv4.")
-        tecnologia = esperar_paquetes(at, o.red, o.espera_registro)
+        tecnologia, iniciales, ip = preparar_datos(at, o.red, o.espera_registro)
         at.registro_paquetes = "CEREG" if tecnologia == "lte" else "CGREG"
         try:
-            iniciales, ip = comprobar_contexto(at, activar_gsm=o.red == tecnologia == "gsm")
             if o.servicio == "ping":
                 ping(at, o.destino_ping, o.bytes_ping, o.tiempo_ping_ms)
                 detalle = f"Un eco ICMP de {o.bytes_ping} bytes recibido"

@@ -61,6 +61,7 @@ def interpretar_cpsi(linea):
     if len(campos) < 5:
         raise FalloPrueba("CPSI no devolvió una identidad de celda completa.")
     fila = celda("Actual · CPSI", tecnologia, campos[2])
+    fila["operationMode"] = campos[1]
     if tecnologia == "LTE":
         if len(campos) < 14:
             raise FalloPrueba("CPSI devolvió una observación LTE incompleta.")
@@ -121,9 +122,18 @@ def observar_celdas(at):
     actual = interpretar_cpsi(at.dato("AT+CPSI?", r"\+CPSI:.*", segundos=10))
     if actual is None:
         return {"detail": "El módem informa NO SERVICE; no hay una celda actual identificada.", "cells": []}
+    if actual["operationMode"].casefold() != "online":
+        return {"detail": f'Radio {actual["technology"]} en estado {actual["operationMode"]}. '
+                          "No se presenta esa información como una celda actual identificada.", "cells": []}
     actual["operator"] = interpretar_cops(at.dato("AT+COPS?", r"\+COPS:.*", segundos=10))
-    filas = [actual]
+    identidad = ("plmn", "tac", "eci") if actual["technology"] == "LTE" else ("plmn", "lac", "cellId")
+    identificada = all(actual.get(campo) is not None for campo in identidad)
+    filas = [actual] if identificada else []
     if actual["technology"] != "LTE":
+        if not identificada:
+            return {"detail": f'Radio {actual["technology"]} en estado {actual["operationMode"]}, '
+                              "pero la identidad de celda no está disponible: falta un PLMN o identificador válido. "
+                              "La respuesta original se conserva en los eventos.", "cells": []}
         return {"detail": f'Celda {actual["technology"]} observada: LAC {actual.get("lac")}, '
                           f'Cell ID {actual.get("cellId")}. TAI y ECI no aplican a esta observación.', "cells": filas}
     patron = r"\+(?:CNETCISRVINFO|CNETCIINTRAINFO|CNETCINONINFO|GSMCIINFO|CNETCI):.*"
@@ -133,7 +143,8 @@ def observar_celdas(at):
         # No se rehabilita TerminalAT: después de ERROR también se cierra la sesión.
         if not re.fullmatch(r"AT\+CNETCI\? terminó en (?:ERROR|\+CME ERROR:.*)\.", str(error)):
             raise
-        return {"detail": "Celda actual observada. El módem rechazó CNETCI; vecinas no disponibles. "
+        detalle_actual = "Celda actual observada. " if identificada else "CPSI no identifica una celda actual válida. "
+        return {"detail": detalle_actual + "El módem rechazó CNETCI; vecinas no disponibles. "
                           "Autenticidad no determinada.", "cells": filas}
     adicionales = interpretar_cnetci(respuestas)
     for fila in adicionales:
@@ -145,5 +156,6 @@ def observar_celdas(at):
             continue  # La misma celda ya está documentada por CPSI con todos sus campos.
         filas.append(fila)
     vecinas = sum(fila["role"].startswith("Vecina") for fila in filas)
+    detalle_actual = "" if identificada else "CPSI no proporcionó una identidad válida de la celda actual. "
     return {"detail": f"Observación LTE completada: {vecinas} vecinas reportadas. "
-                      "La lista puede ser incompleta; autenticidad no determinada.", "cells": filas}
+                      + detalle_actual + "La lista puede ser incompleta; autenticidad no determinada.", "cells": filas}

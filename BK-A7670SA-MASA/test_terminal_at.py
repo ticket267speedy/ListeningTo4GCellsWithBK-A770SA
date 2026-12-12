@@ -3,7 +3,10 @@
 import unittest
 from unittest.mock import patch
 
-from terminal_at import FalloPrueba, TerminalAT
+from terminal_at import ErrorAT, ErrorATTransitorio, FalloPrueba, TerminalAT
+
+
+SIM_OCUPADA = (r"\+CME ERROR:\s*(?:14|SIM busy)",)
 
 
 class RelojSimulado:
@@ -116,6 +119,63 @@ class PruebasDiagnosticoAT(unittest.TestCase):
         self.assertEqual(str(fallo.exception),
                          "AT agotó 1 s esperando el terminal de la orden. Fin de la sesión.")
         self.assertEqual(puerto.escrituras, [b"AT\r\n", b"AT\r\n"])
+
+    def test_error_transitorio_requiere_terminal_completo_y_autorizacion(self):
+        for respuesta in (b"+CME ERROR: 14\r\n", b"+CME ERROR: SIM busy\r\n", b"+CME ERROR:14\r\n"):
+            with self.subTest(respuesta=respuesta):
+                at, puerto, _ = self.preparar(respuesta)
+                eventos = []
+                at.emitir = lambda evento, detalle, **datos: eventos.append((evento, detalle, datos))
+                with self.assertRaises(ErrorATTransitorio) as fallo:
+                    at.dato("AT+CPIN?", r"\+CPIN:.*", errores_transitorios=SIM_OCUPADA)
+                self.assertEqual(fallo.exception.comando, "AT+CPIN?")
+                self.assertEqual(fallo.exception.respuesta, respuesta.decode().strip())
+                self.assertTrue(at.disponible)
+                self.assertEqual(puerto.escrituras, [b"AT+CPIN?\r\n"])
+                self.assertEqual(eventos[-1][2], {"transitorio": True, "comando": "AT+CPIN?"})
+                puerto.respuesta = b"+CPIN: READY\r\nOK\r\n"
+                self.assertEqual(at.dato("AT+CPIN?", r"\+CPIN:.*"), "+CPIN: READY")
+
+    def test_busy_sin_autorizacion_y_otros_errores_siempre_bloquean(self):
+        for comando, respuesta, permisos in (
+                ("AT+CPIN?", b"+CME ERROR: 14\r\n", ()),
+                ("AT+CFUN=1", b"+CME ERROR: SIM busy\r\n", ()),
+                ("AT+CMGS=1", b"+CME ERROR: 14\r\n", ()),
+                ("AT+CPIN?", b"+CME ERROR: 10\r\n", SIM_OCUPADA),
+                ("AT+CPIN?", b"+CME ERROR: 140\r\n", SIM_OCUPADA),
+                ("AT+CPIN?", b"+CMS ERROR: 14\r\n", SIM_OCUPADA),
+                ("AT+CPIN?", b"ERROR\r\n", SIM_OCUPADA)):
+            with self.subTest(comando=comando, respuesta=respuesta, permisos=permisos):
+                at, puerto, _ = self.preparar(respuesta)
+                with self.assertRaises(ErrorAT) as fallo:
+                    at.orden(comando, errores_transitorios=permisos)
+                self.assertNotIsInstance(fallo.exception, ErrorATTransitorio)
+                self.assertFalse(at.disponible)
+                self.assertEqual(fallo.exception.comando, comando)
+                with self.assertRaisesRegex(FalloPrueba, "sesión AT anterior"):
+                    at.orden("AT+CPIN?", errores_transitorios=SIM_OCUPADA)
+                self.assertEqual(len(puerto.escrituras), 1)
+
+    def test_busy_incompleto_o_tardio_no_desbloquea_un_timeout(self):
+        for respuesta in (b"", b"+CME ERROR: SIM b", b"+CME ERROR: 14"):
+            with self.subTest(respuesta=respuesta):
+                at, puerto, _ = self.preparar(respuesta)
+                with self.assertRaises(FalloPrueba) as fallo:
+                    at.orden("AT+CPIN?", segundos=8, errores_transitorios=SIM_OCUPADA)
+                self.assertNotIsInstance(fallo.exception, ErrorATTransitorio)
+                self.assertFalse(at.disponible)
+                puerto.buffer.extend(b"\r\n+CME ERROR: 14\r\n")
+                with self.assertRaisesRegex(FalloPrueba, "sesión AT anterior"):
+                    at.orden("AT+CPIN?", errores_transitorios=SIM_OCUPADA)
+                self.assertEqual(puerto.escrituras, [b"AT+CPIN?\r\n"])
+
+    def test_error_de_operacion_diferida_no_admite_recuperacion_optativa(self):
+        at, puerto, _ = self.preparar(b"OK\r\n+CME ERROR: 14\r\n")
+        with self.assertRaises(ErrorAT) as fallo:
+            at.orden("AT+CPING", segundos=10, fin_urc=r"\+CPING: 3,.*", errores_transitorios=SIM_OCUPADA)
+        self.assertNotIsInstance(fallo.exception, ErrorATTransitorio)
+        self.assertFalse(at.disponible)
+        self.assertEqual(puerto.escrituras, [b"AT+CPING\r\n"])
 
 
 if __name__ == "__main__":

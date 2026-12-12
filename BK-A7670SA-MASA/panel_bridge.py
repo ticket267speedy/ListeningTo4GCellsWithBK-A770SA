@@ -219,8 +219,8 @@ def prueba_fisica(o, id_ensayo, *, detener=None):
         return resultado
 
 
-def leer_ensayo(ruta):
-    """Reconstruye un ensayo identificado y tolera una última línea interrumpida."""
+def leer_ensayo(ruta, *, completo=False):
+    """Lee el detalle completo o un resumen acotado; tolera una última línea interrumpida."""
     fila = None
     eventos = []
     aceptacion = None
@@ -235,8 +235,11 @@ def leer_ensayo(ruta):
                                 log=ruta.name, events=eventos)
                 if fila is None:
                     continue
-                eventos.append(dict(event=evento, time=hora, detail=detalle))
-                if len(eventos) > 250:
+                entrada = dict(event=evento, time=hora, detail=detalle)
+                if p.get("transitorio") is True:
+                    entrada["transient"] = True
+                eventos.append(entrada)
+                if not completo and len(eventos) > 250:
                     del eventos[0]
                 if evento == "SMS_ACEPTADO":
                     aceptacion = detalle
@@ -250,7 +253,7 @@ def leer_ensayo(ruta):
                     fila["observationCount"] = fila.get("observationCount", 0) + 1
                     recientes = fila.setdefault("observations", [])
                     recientes.append(dict(time=fila["observedAt"], detail=detalle, cells=p["cells"]))
-                    if len(recientes) > 20:
+                    if not completo and len(recientes) > 20:
                         del recientes[0]
             except (ValueError, KeyError, TypeError):
                 continue
@@ -310,7 +313,8 @@ def atender(peticion, *, detener=None):
         activo = peticion.get("activeId")
         if accion == "history_page":
             return listar_historial(carpeta_panel(), leer_ensayo, peticion["page"], peticion["size"], activo)
-        return obtener_ensayo(carpeta_panel(), leer_ensayo, identificador(peticion["id"]), activo)
+        return obtener_ensayo(carpeta_panel(), lambda ruta: leer_ensayo(ruta, completo=True),
+                              identificador(peticion["id"]), activo)
     if accion == "finish":
         return completar_log(peticion)
     if accion not in ("preview", "run"):

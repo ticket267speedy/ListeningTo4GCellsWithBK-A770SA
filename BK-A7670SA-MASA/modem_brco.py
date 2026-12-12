@@ -3,9 +3,10 @@
 import csv
 from dataclasses import dataclass, field
 import ipaddress
+import re
 import time
 
-from terminal_at import FalloPrueba
+from terminal_at import ErrorATTransitorio, FalloPrueba
 
 APN = "m2m.business"
 REGISTRO = r"\+CEREG:\s*[0-5]\s*,\s*(?:[0-9]|10|11)(?:\s*,.*)?"
@@ -15,6 +16,14 @@ ACTIVACION = r"\+CGACT:\s*\d+\s*,\s*[01]"
 ADJUNTO = r"\+CGATT:\s*[01]"
 URL_COMPROBACION = "http://connectivitycheck.gstatic.com/generate_204"
 APN_MOVISTAR = "movistar.pe"
+# Política del ensayo: CFUN, su verificación y la preparación SIM comparten
+# esta ventana. No es un tiempo máximo garantizado por el fabricante.
+PLAZO_PREPARACION_RADIO_SIM = 45
+INTERVALO_CONSULTA_SIM = 1
+ESTADO_SIM = r"\+CPIN:\s*[A-Z][A-Z0-9 -]*"
+# CME 14 es «SIM busy». Es un terminal explícito de CPIN?, no una ausencia
+# de respuesta. Sólo esta consulta autoriza volver a observar ese estado.
+ERRORES_SIM_OCUPADA = (r"\+CME ERROR:\s*(?:14|SIM busy)",)
 
 
 @dataclass(frozen=True)
@@ -51,16 +60,62 @@ def por_contexto(filas):
     return resultado
 
 
-def funcion_radio(at):
-    return campos(at.dato("AT+CFUN?", r"\+CFUN:\s*\d+"))[0]
+def funcion_radio(at, segundos=10):
+    return campos(at.dato("AT+CFUN?", r"\+CFUN:\s*\d+", segundos=segundos))[0]
+
+
+def tiempo_preparacion_restante(limite, maximo=10):
+    """Acota cada transacción por el mismo plazo, sin renovar la ventana."""
+    restante = limite - time.monotonic()
+    if restante <= 0:
+        raise FalloPrueba("Se agotó la ventana de preparación de radio y SIM sin confirmar READY.")
+    return min(maximo, restante)
+
+
+def esperar_sim_lista(at, limite):
+    """Consulta el estado; un aviso espontáneo nunca sustituye a CPIN? y OK.
+
+    CPIN usa el mismo formato para respuesta y aviso. dato() exige una única
+    coincidencia y rechaza duplicados; el protocolo no permite atribuir una
+    línea aislada a su origen cuando ambos coinciden durante la consulta.
+    """
+    anterior = None
+    while True:
+        try:
+            sim = campos(at.dato("AT+CPIN?", ESTADO_SIM,
+                                segundos=tiempo_preparacion_restante(limite),
+                                errores_transitorios=ERRORES_SIM_OCUPADA))[0]
+        except ErrorATTransitorio:
+            # El lector ya consumió el terminal SIM busy. No se toca el
+            # buffer ni disponible; se conserva el mismo plazo de preparación.
+            sim = "SIM BUSY"
+        if sim == "READY":
+            at.emitir("SIM", "La consulta confirmó que la SIM está lista.", estado=sim)
+            return
+        if sim not in ("NOT READY", "SIM NOT READY", "SIM BUSY"):
+            raise FalloPrueba(f"La SIM informa {sim}. Se requiere READY para continuar; no se enviará ningún PIN ni PUK.")
+        if sim != anterior:
+            detalle = "SIM ocupada" if sim == "SIM BUSY" else f"SIM {sim}"
+            at.emitir("ESPERA", f"{detalle}; se consultará de nuevo dentro de la misma ventana de preparación.",
+                      estado=sim, intervalo_segundos=INTERVALO_CONSULTA_SIM)
+            anterior = sim
+        # La pausa también consume el plazo. Sólo se repiten consultas de
+        # estado; nunca se reenvía CFUN ni se desbloquea una sesión AT fallida.
+        restante = limite - time.monotonic()
+        if restante > 0:
+            time.sleep(min(INTERVALO_CONSULTA_SIM, restante))
 
 
 def habilitar_radio(at):
-    # El módem avisa que la SIM está lista después del OK. El segundo parámetro
-    # de CFUN (reset) se omite, igual que en la nota de aplicación de SIMCom.
-    at.orden("AT+CFUN=1", r"\+CPIN:\s*.*", segundos=45, fin_urc=r"\+CPIN:\s*READY")
-    if funcion_radio(at) != "1":
+    limite = time.monotonic() + PLAZO_PREPARACION_RADIO_SIM
+    at.emitir("ESPERA", "Se habilita la radio una vez y se comprueba la preparación de la SIM.",
+              plazo_segundos=PLAZO_PREPARACION_RADIO_SIM)
+    # CFUN termina con OK. CPIN READY puede aparecer como URC, incluso en
+    # otra interfaz: no es requisito de esta orden. Se omite el parámetro reset.
+    at.orden("AT+CFUN=1", segundos=tiempo_preparacion_restante(limite, PLAZO_PREPARACION_RADIO_SIM))
+    if funcion_radio(at, segundos=tiempo_preparacion_restante(limite)) != "1":
         raise FalloPrueba("El módem no confirmó la vuelta a funcionalidad completa.")
+    esperar_sim_lista(at, limite)
 
 
 def identificar_modem(at):
@@ -78,9 +133,10 @@ def identificar(at, recuperar):
         habilitar_radio(at)
     elif funcion != "1":
         raise FalloPrueba(f"CFUN={funcion}. Para recuperar desde CFUN=0 usa --probar --reactivar-radio.")
-    sim = campos(at.dato("AT+CPIN?", r"\+CPIN:\s*[A-Z][A-Z0-9 -]*"))[0]
-    if sim != "READY":
-        raise FalloPrueba(f"La SIM informa {sim}. Se requiere READY para continuar.")
+    else:
+        # Con la radio ya activa, permite que una SIM transitoria se prepare
+        # sin cambiar CFUN. La recuperación anterior ya comprobó la SIM.
+        esperar_sim_lista(at, time.monotonic() + PLAZO_PREPARACION_RADIO_SIM)
     return recuperada
 
 
@@ -118,13 +174,29 @@ def perfil(at):
     return tipo, apn, autenticacion
 
 
-def activos(at):
-    estados = por_contexto(at.orden("AT+CGACT?", ACTIVACION))
-    return [cid for cid, estado in estados.items() if estado == ["1"]]
+def activos(at, *, segundos=10):
+    # Captura también las filas inválidas: filtrarlas por su contenido podría
+    # convertir una respuesta corrupta en «ningún contexto activo».
+    filas = at.orden("AT+CGACT?", r"\+CGACT\b.*", segundos=segundos)
+    estados = {}
+    if not filas:
+        at.disponible = False
+        raise FalloPrueba("AT+CGACT? no devolvió estados de contexto reconocibles.")
+    for fila in filas:
+        coincidencia = re.fullmatch(r"\+CGACT:\s*(\d+)\s*,\s*([01])", fila, re.I)
+        if coincidencia is None or not 1 <= int(coincidencia[1]) <= 15:
+            at.disponible = False
+            raise FalloPrueba("AT+CGACT? devolvió un estado de contexto malformado.")
+        cid = str(int(coincidencia[1]))
+        if cid in estados:
+            at.disponible = False
+            raise FalloPrueba(f"AT+CGACT? repitió el CID {cid}; la respuesta es ambigua.")
+        estados[cid] = coincidencia[2]
+    return [cid for cid, estado in estados.items() if estado == "1"]
 
 
-def adjunto(at):
-    return campos(at.dato("AT+CGATT?", ADJUNTO))[0] == "1"
+def adjunto(at, *, segundos=10):
+    return campos(at.dato("AT+CGATT?", ADJUNTO, segundos=segundos))[0] == "1"
 
 
 def configurar_perfil(at, previo, reactivar, apn_solicitado, auth_solicitada=SIN_AUTH):
@@ -176,15 +248,34 @@ def validar_radio(at):
         raise FalloPrueba(f"COPS informa AcT={operador[3]}. Se esperaba E-UTRAN (7).")
 
 
-def direccion(at):
-    fila = at.dato("AT+CGPADDR=1", r"\+CGPADDR:\s*1(?:\s*,.*)?")
-    for valor in campos(fila)[1:]:
-        try:
-            ip = ipaddress.IPv4Address(valor)
-        except ipaddress.AddressValueError:
+def direccion(at, *, segundos=10, permitir_pendiente=False):
+    fila = at.dato("AT+CGPADDR=1", r"\+CGPADDR\b.*", segundos=segundos)
+    try:
+        if not re.match(r"\+CGPADDR:", fila, re.I):
+            raise ValueError("Falta el separador de campos")
+        valores = [valor.strip() for valor in next(csv.reader([fila.partition(":")[2]],
+                                                              skipinitialspace=True, strict=True))]
+        if not 1 <= len(valores) <= 3 or valores[0] != "1":
+            raise ValueError("CID o número de campos inválido")
+        direcciones = []
+        for valor in valores[1:]:
+            if not valor:
+                continue  # SIMCom permite omitir la dirección aún no disponible.
+            if re.fullmatch(r"[0-9A-Fa-f:.]+", valor) is None:
+                raise ValueError("Formato de dirección inválido")
+            direcciones.append(ipaddress.ip_address(valor))
+    except (ValueError, csv.Error) as error:
+        at.disponible = False
+        raise FalloPrueba("AT+CGPADDR=1 devolvió una dirección o estructura malformada.") from error
+    # Se valida toda la fila antes de usar una dirección: una IPv4 válida no
+    # debe ocultar un segundo campo corrupto. IPv6 no prueba conectividad IPv4.
+    for ip in direcciones:
+        if ip.version != 4:
             continue
         if not (ip.is_unspecified or ip.is_loopback or ip.is_multicast or ip.is_link_local or int(ip) == 0xFFFFFFFF):
             return str(ip)
+    if permitir_pendiente:
+        return None
     raise FalloPrueba("El CID 1 carece de una IPv4 utilizable para la prueba de datos.")
 
 

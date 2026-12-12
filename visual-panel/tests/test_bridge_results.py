@@ -164,6 +164,48 @@ class ResultadosPuente(unittest.TestCase):
         self.abrir.assert_not_called()
         self.assertFalse(self.carpeta.exists())
 
+    def test_detalle_distingue_error_sim_transitorio_registrado(self):
+        with puente.RegistroPanel(self.carpeta, self.id, self.o) as log:
+            log.emitir("APERTURA", "Placa identificada.", id_ensayo=self.id,
+                       servicio="http", red="lte")
+            log.emitir("TX", "AT+CPIN?")
+            log.emitir("RX", "+CME ERROR: SIM busy", transitorio=True)
+            log.emitir("ESPERA", "SIM ocupada; se consultará de nuevo.")
+            log.terminar(2, "Terminó el plazo de preparación.")
+        detalle = puente.atender({"action": "history_detail", "id": self.id})
+        self.assertTrue(detalle["events"][2]["transient"])
+        self.assertNotIn("transient", detalle["events"][1])
+
+    def test_historial_detallado_conserva_admision_y_todas_las_lecturas(self):
+        with puente.RegistroPanel(self.carpeta, self.id, self.o) as log:
+            log.emitir("APERTURA", "Placa identificada.", id_ensayo=self.id,
+                       servicio="celdas", red="actual")
+            log.emitir("TX", "AT+CGMI")
+            log.emitir("RX", "SIMCOM INCORPORATED")
+            log.emitir("RX", "OK")
+            for indice in range(80):
+                log.emitir("TX", "AT+CPSI?")
+                log.emitir("RX", "+CPSI: NO SERVICE,Online")
+                log.emitir("RX", "OK")
+                log.emitir("CELDAS", "Sin celda actual.", cells=[],
+                           observada=f"2026-12-11T10:{indice // 60:02}:{indice % 60:02}-05:00")
+            log.terminar(0, "Observación detenida.")
+
+        detalle = puente.atender({"action": "history_detail", "id": self.id})
+        self.assertEqual(len(detalle["observations"]), 80)
+        self.assertEqual(detalle["observationCount"], 80)
+        self.assertEqual(len(detalle["events"]), 325)
+        self.assertEqual(detalle["events"][1]["detail"], "AT+CGMI")
+        self.assertEqual(detalle["observations"][0]["time"], "2026-12-11T10:00:00-05:00")
+
+        resumen = puente.historial()["history"][0]
+        self.assertEqual(len(resumen["observations"]), 20)
+        self.assertEqual(len(resumen["events"]), 250)
+        self.assertEqual(resumen["observationCount"], 80)
+        pagina = puente.atender({"action": "history_page", "page": 1, "size": 10})
+        self.assertNotIn("events", pagina["rows"][0])
+        self.assertNotIn("observations", pagina["rows"][0])
+
     def test_cnetci_no_disponible_conserva_foto_parcial_y_cierra(self):
         def solo_actual(at):
             at.disponible = False

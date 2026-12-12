@@ -8,6 +8,19 @@ class FalloPrueba(Exception):
     """La precondición de la siguiente operación no se ha confirmado."""
 
 
+class ErrorAT(FalloPrueba):
+    """Terminal de error completo, asociado a la orden que estaba en vuelo."""
+
+    def __init__(self, comando, respuesta):
+        self.comando = comando
+        self.respuesta = respuesta
+        super().__init__(f"{comando} terminó en {respuesta}.")
+
+
+class ErrorATTransitorio(ErrorAT):
+    """Error terminal autorizado por el llamador; el canal sigue sincronizado."""
+
+
 class TerminalAT:
     def __init__(self, puerto, emitir):
         self.puerto = puerto
@@ -50,11 +63,14 @@ class TerminalAT:
             self.emitir("URC", linea)
             raise FalloPrueba("El módem anunció un cambio de alimentación.")
 
-    def orden(self, comando, patron=None, *, segundos=10, fin_urc=None):
+    def orden(self, comando, patron=None, *, segundos=10, fin_urc=None, errores_transitorios=()):
         """Devuelve las líneas que concuerdan con el patrón completo tras el OK.
 
         Si la operación produce un resultado diferido (CPING), también espera su
         URC final. Un fallo deja bloqueada esta instancia hasta cerrar el puerto.
+        Sólo un terminal de error que coincida completamente con un patrón
+        optativo de errores_transitorios permite conservar la sincronización;
+        lanza ErrorATTransitorio y no reenvía ninguna orden por su cuenta.
         """
         if not self.disponible:
             raise FalloPrueba("La sesión AT anterior quedó interrumpida. Puerto cerrado al salir.")
@@ -90,8 +106,15 @@ class TerminalAT:
                 continue  # Eco local habilitado en ciertos firmwares.
             self.comprobar_aviso_critico(linea)
             if linea in {"ERROR", "NO CARRIER", "NO ANSWER", "BUSY", "ABORTED"} or linea.startswith(("+CME ERROR:", "+CMS ERROR:")):
+                # La excepción requiere un terminal completo, nunca un timeout
+                # ni un error posterior al OK de una operación diferida.
+                if fin_urc is None and not aceptada and any(
+                        re.fullmatch(patron_error, linea, re.I) for patron_error in errores_transitorios):
+                    self.emitir("RX", linea, transitorio=True, comando=comando)
+                    self.disponible = True
+                    raise ErrorATTransitorio(comando, linea)
                 self.emitir("RX", linea)
-                raise FalloPrueba(f"{comando} terminó en {linea}.")
+                raise ErrorAT(comando, linea)
             if linea == "OK":
                 self.emitir("RX", linea)
                 aceptada = True

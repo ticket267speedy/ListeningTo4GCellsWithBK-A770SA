@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
+import {agruparEventos, describirComando, etiquetaRespuesta, observacion} from "./eventos.mjs";
 import logo from "./ohm.png";
 import "./panel.css";
 
@@ -7,6 +8,8 @@ const services = {sms: "SMS", ping: "Ping ICMP", http: "HTTP GET", celdas: "Obse
 const networks = {actual: "Actual", auto: "Automática", gsm: "GSM · 2G", lte: "LTE · 4G"};
 const cellColumns = {role: "Función", operator: "Operador", technology: "Tecnología", plmn: "PLMN", tac: "TAC", tai: "TAI", eci: "ECI", pci: "PCI", earfcn: "EARFCN", rsrp: "RSRP", rsrq: "RSRQ"};
 const statuses = {connecting: "Comprobando placa", running: "En ejecución", passed: "Correcto", failed: "Fallido", uncertain: "Incierto"};
+const trialStatus = run => run.service === "celdas" && run.status === "passed"
+  ? "Observación completada" : (statuses[run.status] ?? run.status);
 const clock = value => new Date(value).toLocaleTimeString("es", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
 const dateTime = value => new Date(value).toLocaleString("es", {dateStyle: "short", timeStyle: "medium"});
 
@@ -91,7 +94,7 @@ function Fields({opts, change, ports, refresh, portInfo, baudRates}) {
       </div></div>
     </>}
     {!cells && <details className="timings"><summary>Tiempos de espera</summary><div className="fields">
-      {num("espera_registro","Registro celular (s)",1,300)}
+      {num("espera_registro",opts.servicio === "sms" ? "Registro celular (s)" : "Registro y conexión IP (s)",1,300)}
       {opts.servicio === "sms" && <>{num("espera_prompt_sms","Prompt de escritura (s)",1,60)}{num("espera_envio_sms","Confirmación SMS (s)",1,120)}</>}
       {opts.servicio === "ping" && num("tiempo_ping_ms","Respuesta del eco (ms)",10000,100000)}
       {opts.servicio === "http" && <>{num("conexion_http","Conexión HTTP (s)",20,120)}{num("recepcion_http","Recepción HTTP (s)",2,120)}</>}
@@ -100,8 +103,9 @@ function Fields({opts, change, ports, refresh, portInfo, baudRates}) {
 }
 
 function CellTable({cells}) {
-  const columns = cells.some(cell => "lac" in cell || "cellId" in cell)
+  let columns = cells.some(cell => "lac" in cell || "cellId" in cell)
     ? {...cellColumns, lac: "LAC", cellId: "Cell ID"} : cellColumns;
+  if (cells.some(cell => "operationMode" in cell)) columns = {...columns, operationMode: "Estado de radio"};
   return <section className="cell-report" aria-labelledby="cell-title">
     <h3 id="cell-title">Celdas reportadas por el módem</h3>
     <div className="cell-scroll" role="region" aria-label="Tabla de celdas con desplazamiento horizontal" tabIndex="0">
@@ -118,20 +122,20 @@ function CellTable({cells}) {
 }
 
 function CellReadings({run}) {
-  const [selectedTime, setSelectedTime] = useState("");
-  const observations = (run.observations ?? []).slice().sort((a,b) => Date.parse(b.time) - Date.parse(a.time));
-  const selected = observations.find(reading => reading.time === selectedTime);
-  const latestTime = run.observedAt ?? observations[0]?.time;
-  const latestCells = run.cells ?? observations[0]?.cells ?? [];
-  const cells = selected?.cells ?? latestCells;
-  const observedAt = selected?.time ?? latestTime;
-  const count = run.observationCount ?? (observations.length || (latestCells.length ? 1 : 0));
+  const [selectedIndex, setSelectedIndex] = useState("");
+  const observations = run.observations ?? [];
+  const selected = selectedIndex === "" ? observations.at(-1) : observations[Number(selectedIndex)];
+  const cells = selected?.cells ?? run.cells ?? [];
+  const observedAt = selected?.time ?? run.observedAt;
+  const count = run.observationCount ?? (observations.length || (cells.length ? 1 : 0));
   return <div className="cell-readings">
     <p className="reading-count">Lecturas registradas <strong>{count}</strong></p>
     {observations.length > 0 && <label className="field"><span>Lectura mostrada</span>
-      <select value={selected?.time ?? ""} onChange={e => setSelectedTime(e.target.value)}>
+      <select value={selectedIndex} onChange={e => setSelectedIndex(e.target.value)}>
         <option value="">Última lectura</option>
-        {observations.map(reading => <option key={reading.time} value={reading.time}>{dateTime(reading.time)}</option>)}
+        {observations.map((reading,i) => <option key={i} value={i}>
+          Lectura {count - observations.length + i + 1} · {dateTime(reading.time)}
+        </option>).reverse()}
       </select></label>}
     {observedAt && <p className="reading-time"><time dateTime={observedAt}>{dateTime(observedAt)}</time></p>}
     {selected?.detail && <p className="hint">{selected.detail}</p>}
@@ -139,20 +143,106 @@ function CellReadings({run}) {
   </div>;
 }
 
-function Result({run}) {
-  if (!run) return <p className="empty">El resultado y los eventos aparecerán al ejecutar el primer ensayo.</p>;
-  if (run.status === "connecting") return <p role="status" className="result-detail">Comprobando el puerto AT y la identidad de la placa…</p>;
+function RunHeading({run}) {
+  return <><div className="run-title"><strong>{services[run.service] ?? run.service}</strong>
+    <span className={"badge "+run.status}>{trialStatus(run)}</span></div>
+    <p className="run-meta">Inicio · <time dateTime={run.started}>{dateTime(run.started)}</time>
+      {run.service !== "celdas" && networks[run.red] && <> · Red {networks[run.red]}</>}</p></>;
+}
+
+function RunSummary({run, historyAvailable}) {
+  if (!run) return <p className="empty">Aquí aparecerá el avance del ensayo cuando lo inicies.</p>;
+  const active = run.status === "connecting" || run.status === "running";
+  const cells = run.service === "celdas";
+  const lastReading = cells && run.observations?.at(-1);
+  const time = run.observedAt ?? lastReading?.time;
+  const latestProgress = active && !cells ? run.events?.findLast(e =>
+    ["TX", "ESPERA", "SIM", "REGISTRO", "PERFIL", "CONFIG", "DATOS"].includes(e.event)) : null;
   return <div className="result">
-    <div className="run-title"><strong>{services[run.service]}</strong><span className={"badge "+run.status}>{run.service === "celdas" && run.status === "running" ? "Observación en curso" : statuses[run.status]}</span></div>
-    <p className="run-meta">{run.service === "celdas" ? "Inicio" : networks[run.red]} · {dateTime(run.started)}</p>
-    <p role="status" className="result-detail">{run.detail}</p>
-    {run.service === "celdas" && <CellReadings key={run.id} run={run}/>}
-    {run.log && <p className="log-path">Bitácora JSONL · {run.log}</p>}
-    <details open key={run.id}><summary>Eventos del ensayo ({run.events.length})</summary>
-      <ol className="log">{run.events.map((ev,i) => <li key={i}><time>{clock(ev.time)}</time>
-        <span><b>{ev.event}</b> {ev.detail}</span></li>)}</ol></details>
+    <RunHeading run={run}/>
+    <p className="result-detail">{latestProgress
+      ? latestProgress.event === "TX" ? describirComando(latestProgress.detail, run.service).significado
+        : latestProgress.detail : run.detail}</p>
+    {cells && run.status !== "connecting" && <dl className="reading-stats">
+      <div><dt>Lecturas registradas</dt><dd>{run.observationCount ?? 0}</dd></div>
+      <div><dt>Última lectura</dt><dd>{time ? <time dateTime={time}>{clock(time)}</time> : "Pendiente"}</dd></div>
+    </dl>}
+    {cells && active && lastReading?.detail && <p className="hint">{lastReading.detail}</p>}
+    {!active && historyAvailable && <a className="nav-button" href={historyLink(1,run.id)}>Ver detalle en el historial</a>}
   </div>;
 }
+
+function Responses({entries}) {
+  if (!entries.length) return null;
+  return <ul className="responses">{entries.map((ev,i) => <li key={i}>
+    <time dateTime={ev.time}>{clock(ev.time)}</time>
+    <div><span>{etiquetaRespuesta(ev.detail, ev.transient === true)}</span><code>{ev.detail}</code></div>
+  </li>)}</ul>;
+}
+
+function EventRows({rows}) {
+  return <ol className="event-rows">{rows.map((row,i) => {
+    if (row.tipo === "continuacion") return <li key={i} className="event-item">
+      <strong>{row.comando ? <>Respuesta de <code>{row.comando.evento.detail}</code></> : "Respuesta sin comando registrado"}</strong>
+      <Responses entries={row.respuestas}/></li>;
+    const ev = row.evento;
+    return <li key={i} className={"event-item "+row.tipo}>
+      <div className="event-heading"><strong>{row.tipo === "comando" ? <code>{ev.detail}</code> : row.titulo}</strong>
+        <time dateTime={ev.time}>{clock(ev.time)}</time></div>
+      <p>{row.significado ?? ev.detail}</p>
+      {row.tipo === "comando" && <Responses entries={row.respuestas}/>}
+    </li>;
+  })}</ol>;
+}
+
+function ReadingEvents({rows}) {
+  const batches = [];
+  let pending = [];
+  for (const row of rows) {
+    pending.push(row);
+    if (row.evento?.event === "CELDAS") {
+      batches.push({rows: pending, time: row.evento.time});
+      pending = [];
+    }
+  }
+  return <div className="reading-events">{batches.map((batch,i) => <Disclosure key={i}
+    title={<>Lectura {i+1} <span>· {clock(batch.time)}</span></>}>
+    <EventRows rows={batch.rows}/>
+  </Disclosure>)}
+    {pending.length > 0 && <Disclosure title="Eventos sin lectura completada"><EventRows rows={pending}/></Disclosure>}
+  </div>;
+}
+
+// Las sesiones largas cargan las filas de cada etapa sólo al abrir su detalle.
+function Disclosure({title, children, initiallyOpen = false}) {
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  return <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
+    <summary>{title}</summary>{expanded && children}
+  </details>;
+}
+
+const RunDetail = React.memo(function RunDetail({run}) {
+  const events = run.events ?? [];
+  const stages = agruparEventos(events,run.service);
+  return <div className="result"><RunHeading run={run}/>
+    <p className="result-detail">{run.detail}</p>
+    {run.service === "celdas" && <CellReadings run={run}/>}
+    <section className="event-section"><h3>Eventos del ensayo</h3>
+      {events.length === 0 ? <p className="hint">La bitácora no contiene eventos.</p> : <>
+        <p className="hint">{services[run.service] ?? run.service} · Abre una etapa para ver los comandos y sus respuestas en orden.</p>
+        <div className="event-stages">{stages.map((stage,i) => <Disclosure key={i} title={stage.titulo} initiallyOpen={i === 0}>
+          {stage.titulo === observacion && run.service === "celdas"
+            ? <ReadingEvents rows={stage.filas}/> : <EventRows rows={stage.filas}/>}
+        </Disclosure>)}</div>
+        <Disclosure title={"Registro original ("+events.length+" eventos)"}>
+          <ol className="log">{events.map((ev,i) => <li key={i}><time dateTime={ev.time}>{clock(ev.time)}</time>
+            <span><b>{ev.event}</b> {ev.detail}</span></li>)}</ol>
+        </Disclosure>
+      </>}
+    </section>
+    {run.log && <p className="log-path">Bitácora JSONL · {run.log}</p>}
+  </div>;
+});
 
 function locationView() {
   const [path, query] = window.location.hash.slice(1).split("?");
@@ -190,7 +280,7 @@ function HistoryPage({route, latestId}) {
     content = <><p className="error" role="alert">{response.error}</p>
       <button className="light" onClick={() => setAttempt(n => n + 1)}>Volver a cargar</button></>;
   } else if (id) {
-    content = <Result run={response.data}/>;
+    content = <RunDetail key={id} run={response.data}/>;
   } else {
     const {rows,total,size,page:currentPage} = response.data;
     const pages = Math.max(1,Math.ceil(total / size));
@@ -201,19 +291,19 @@ function HistoryPage({route, latestId}) {
           <th scope="col">Inicio</th><th scope="col">Servicio</th><th scope="col">Resultado</th><th scope="col">Detalle</th>
         </tr></thead><tbody>{rows.map(row => <tr key={row.id}>
           <td><time dateTime={row.started}>{dateTime(row.started)}</time></td>
-          <td>{services[row.service]}</td><td><span className={"badge "+row.status}>{statuses[row.status]}</span></td>
-          <td><a href={historyLink(currentPage,row.id)} aria-label={"Ver detalle de "+services[row.service]+" del "+dateTime(row.started)}>Ver detalle</a></td>
+          <td>{services[row.service]}</td><td><span className={"badge "+row.status}>{trialStatus(row)}</span></td>
+          <td><a className="nav-button compact" href={historyLink(currentPage,row.id)} aria-label={"Ver detalle de "+services[row.service]+" del "+dateTime(row.started)}>Ver detalle</a></td>
         </tr>)}</tbody></table></div>
         : <p className="empty">{total ? "Esta página está vacía." : "Aún no hay ensayos terminados."}</p>}
       <nav className="pagination" aria-label="Páginas del historial">
-        <button className="light" disabled={currentPage <= 1} onClick={() => { window.location.hash = historyLink(Math.min(currentPage - 1,pages)); }}>Anterior</button>
+        <button className="nav-button" disabled={currentPage <= 1} onClick={() => { window.location.hash = historyLink(Math.min(currentPage - 1,pages)); }}>Anterior</button>
         <span>Página {currentPage} de {pages}</span>
-        <button className="light" disabled={currentPage >= pages} onClick={() => { window.location.hash = historyLink(currentPage + 1); }}>Siguiente</button>
+        <button className="nav-button" disabled={currentPage >= pages} onClick={() => { window.location.hash = historyLink(currentPage + 1); }}>Siguiente</button>
       </nav>
     </>;
   }
   return <div className="archive"><section className="card">
-    <div className="archive-title"><h2>{title}</h2>{id && <a href={historyLink(page)}>Volver al historial</a>}</div>
+    <div className="archive-title"><h2>{title}</h2>{id && <a className="nav-button" href={historyLink(page)}>Volver al historial</a>}</div>
     {content}
   </section></div>;
 }
@@ -347,7 +437,6 @@ function App() {
   const current = state.active || state.history[0];
   const activeCells = state.active?.service === "celdas";
   const stopping = activeCells && (state.active.stopRequested || state.active.id === stoppingId);
-  const showCellMonitor = (current?.service ?? opts?.servicio) === "celdas";
   let activity = "En espera de orden";
   if (state.active) activity = statuses[state.active.status] || "Ensayo en curso";
   if (activeCells && state.active.status === "running") activity = "Observación en curso";
@@ -358,8 +447,8 @@ function App() {
       <div className={"connection "+(online?"up":"")}><span/>{online ? "Panel conectado" : "Sin conexión"}</div></div></header>
     <main><section className="hero"><div className="page-title"><div><p className="model">SIMCom / BK-A7670SA-MASA</p><h1>{route.history ? "Historial de ensayos" : "Banco de ensayos celulares"}</h1></div>
       <div className="session-state"><div className="activity"><span className={state.active?"pulse":""}/>{activity}</div>
-        {route.history && <a className="hero-link" href="#/pruebas">{state.active ? "Ver ensayo activo" : "Volver a Pruebas"}</a>}
-        {!route.history && state.hasSuccessfulTrials === true && <a className="hero-link" href="#/historial">Ver historial de ensayos</a>}
+        {route.history && <a className="nav-button" href="#/pruebas">{state.active ? "Ver ensayo activo" : "Volver a Pruebas"}</a>}
+        {!route.history && state.hasSuccessfulTrials === true && <a className="nav-button" href="#/historial">Ver historial de ensayos</a>}
       </div></div></section>
     {route.history ? (state.hasSuccessfulTrials === true
       ? <HistoryPage route={route} latestId={state.history[0]?.id}/>
@@ -383,7 +472,7 @@ function App() {
             {opts.servicio === "celdas" ? "Iniciar observación" : "Ejecutar una vez en la placa"}</button></> :
           <p className="empty">Prepara la vista previa para revisar la operación y habilitar su ejecución.</p>}
       </section>
-      <section className={showCellMonitor ? "card cell-session" : "card"}><h2>{showCellMonitor ? "Monitor de celdas" : "Monitor del ensayo"}</h2>
+      <section className="card session-summary"><h2>{state.active ? "Ensayo activo" : current ? "Último ensayo" : "Estado del ensayo"}</h2>
         {activeCells && <div className="stop-control">
           <button type="button" className="stop" disabled={stopping || !online} onClick={stopObservation}>Detener observación</button>
           {stopping && <p className="hint" role="status">Deteniendo: termina la lectura pendiente.</p>}
@@ -391,7 +480,7 @@ function App() {
         {state.lastError && <div key={state.lastError.id} className="connection-error" role="alert">
           <div><strong>Error de conexión con la placa</strong><time>{clock(state.lastError.time)}</time></div>
           <p>{state.lastError.detail}</p></div>}
-        {(current || !state.lastError) && <Result run={current}/>}
+        {(current || !state.lastError) && <RunSummary run={current} historyAvailable={state.hasSuccessfulTrials === true}/>}
       </section>
     </aside></div>}</main></>;
 }

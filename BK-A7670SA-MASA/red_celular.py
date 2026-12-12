@@ -8,8 +8,8 @@ from terminal_at import FalloPrueba
 MODOS = {"auto": 2, "gsm": 13, "lte": 38}
 
 
-def modo_actual(at):
-    fila = at.dato("AT+CNMP?", r"\+CNMP:\s*\d{1,3}")
+def modo_actual(at, *, segundos=10):
+    fila = at.dato("AT+CNMP?", r"\+CNMP:\s*\d{1,3}", segundos=segundos)
     return int(fila.partition(":")[2])
 
 
@@ -60,5 +60,5 @@ def usar_red(at, red):
         if restaurado:
             at.emitir("RADIO_RESTAURADA", f"CNMP={anterior} verificado por lectura.", anterior=anterior)
         else:
-            at.emitir("RESTAURACION_PENDIENTE", f"CNMP anterior {anterior}. Comprueba --consultar-red antes de otra prueba.",
+            at.emitir("RESTAURACION_PENDIENTE", f"No se pudo confirmar la restauración de la preferencia de radio anterior (CNMP={anterior}).",
                       anterior=anterior, solicitado=solicitado)

@@ -118,13 +118,35 @@ class ObservacionCeldasTest(unittest.TestCase):
         self.assertEqual(len(resultado["cells"]), 2)
         self.assertEqual(resultado["cells"][1]["role"], "Actual · CNETCI")
 
-    def test_identidad_ausente_no_permite_descartar_otra_observacion(self):
+    def test_identidad_actual_ausente_no_descarta_mediciones_adicionales(self):
         cpsi = LTE.replace("716-06", "000-00").replace("175499523", "-1")
         respuesta = VECINA.replace("CNETCINONINFO: 0,", "CNETCISRVINFO: ")
         respuesta = respuesta.replace("716-06", "000-00").replace("60789825", "-1")
         resultado, _, _ = ejecutar(respuesta + "\r\n+CNETCI: 1\r\nOK", respuesta_cpsi=cpsi)
-        self.assertEqual(len(resultado["cells"]), 2)
-        self.assertEqual([c["pci"] for c in resultado["cells"]], [318, 180])
+        self.assertEqual(len(resultado["cells"]), 1)
+        self.assertEqual(resultado["cells"][0]["pci"], 180)
+        self.assertIn("CPSI no proporcionó una identidad válida", resultado["detail"])
+
+    def test_patron_real_sin_plmn_no_inventa_celda_cero(self):
+        cpsi = "+CPSI: GSM,Online,000-00,0x0,0,0 INVALID BAND,0,0,0-0"
+        resultado, _, puerto = ejecutar("ERROR", respuesta_cpsi=cpsi)
+        self.assertEqual(resultado["cells"], [])
+        self.assertIn("identidad de celda no está disponible", resultado["detail"])
+        self.assertEqual(puerto.enviadas, ["AT+CPSI?", "AT+COPS?"])
+
+    def test_cero_con_plmn_valido_puede_identificar_una_celda(self):
+        cpsi = "+CPSI: GSM,Online,716-06,0x0,0,130 CELL 850,48,0,41-41"
+        resultado, _, _ = ejecutar("ERROR", respuesta_cpsi=cpsi)
+        self.assertEqual(resultado["cells"][0]["cellId"], 0)
+        self.assertEqual(resultado["cells"][0]["operationMode"], "Online")
+
+    def test_modo_inactivo_no_se_presenta_como_celda_actual(self):
+        for modo in ("Offline", "Reset", "Low Power Mode"):
+            with self.subTest(modo=modo):
+                resultado, _, puerto = ejecutar("ERROR", respuesta_cpsi=LTE.replace("Online", modo))
+                self.assertEqual(resultado["cells"], [])
+                self.assertIn(modo, resultado["detail"])
+                self.assertEqual(puerto.enviadas, ["AT+CPSI?"])
 
     def test_medidas_cnetci_invalidas_y_sentinela_numerico(self):
         for codigo in ("-1", "0255", "999", "98"):

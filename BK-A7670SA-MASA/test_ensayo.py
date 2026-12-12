@@ -121,6 +121,18 @@ def modem_datos(rat, *, activo, registro_gprs=5):
 
 
 class PruebasPaquetes(unittest.TestCase):
+    def setUp(self):
+        self.ahora = 0
+
+        def dormir(segundos):
+            self.ahora += segundos
+
+        reloj = SimpleNamespace(monotonic=lambda: self.ahora, sleep=dormir)
+        for modulo in ("ensayo_datos", "modem_brco"):
+            parche = patch(f"{modulo}.time", reloj)
+            parche.start()
+            self.addCleanup(parche.stop)
+
     def test_gprs_usa_cgreg_activacion_unica_y_carga_icmp_editada(self):
         at = modem_datos("GSM", activo=False)
         o = cargar([], fuente=fuente(SERVICIO="ping", RED="gsm", BYTES_PING=64, TIEMPO_PING_MS=18000))
@@ -156,6 +168,8 @@ class PruebasPaquetes(unittest.TestCase):
         at = modem_datos("GSM", activo=True, registro_gprs=3)
         with self.assertRaisesRegex(FalloPrueba, "CGREG=3"):
             ejecutar_datos(at, cargar(["--servicio", "http", "--red", "gsm"]))
+        self.assertEqual(self.ahora, 90)
+        self.assertGreater(at.puerto.enviadas.count("AT+CGREG?"), 1)
         self.assertNotIn("AT+HTTPINIT", at.puerto.enviadas)
 
     def test_aviso_de_perdida_del_dominio_de_paquetes_correcto(self):

@@ -32,29 +32,32 @@ La opción `--port 8766` permite cambiar de puerto. Java encuentra el puente Pyt
 2. Pulsa **Buscar puertos** para consultar el inventario USB. La opción automática requiere un único puerto etiquetado como AT de SIMCom.
 3. Pulsa **Preparar vista previa**. El panel valida la configuración con el puerto cerrado. Al editar un campo debes preparar una nueva vista previa.
 4. Pulsa **Ejecutar una vez en la placa** para SMS, ping o HTTP, o **Iniciar observación** para el monitor de celdas. El panel reserva la placa, abre y sincroniza el puerto y comprueba fabricante, modelo A7670 y revisión mediante consultas AT. La admisión y el servicio utilizan la misma conexión serie.
-5. Consulta el resultado y la secuencia de eventos en el monitor. La aceptación de un SMS por la red requiere una referencia del módem y su confirmación. La recepción en el teléfono se comprueba por separado.
+5. La página de Pruebas muestra el avance, la última lectura y el control de parada. Al terminar, abre el detalle en el historial: allí se conservan el selector de lecturas, la tabla de celdas y los eventos agrupados por etapa. Cada comando incluye su significado y sus respuestas; los avisos espontáneos se presentan por separado. La aceptación de un SMS por la red requiere una referencia del módem y su confirmación. La recepción en el teléfono se comprueba por separado.
 
 Si falta la placa, el puerto está ocupado o el equipo responde con otra identidad, el monitor muestra el error de conexión y vuelve a espera. Sólo un equipo identificado inicia un ensayo y crea su bitácora. Desde ese punto quedan registrados los fallos de SIM, registro, servicio y desconexión. Cuando vence un plazo o se corta la comunicación después de solicitar tráfico sin confirmación, el resultado puede quedar **Incierto**. El programa espera una nueva orden del operador.
 
 En **Observación de celdas**, el módem informa la tecnología y el operador. Cada lectura actualiza la tabla con su hora. El monitor espera cinco segundos después de completar una lectura antes de empezar la siguiente. **Detener observación** permite cerrar la sesión al terminar la consulta pendiente, que puede durar hasta 30 segundos. El límite habitual para iniciar lecturas es de 15 minutos, y la vista previa indica el límite efectivo. Si el módem rechaza la consulta de vecinas, el controlador bloquea nuevas órdenes en ese canal; la sesión conserva la lectura parcial y termina.
 
-Puedes revisar las últimas 20 lecturas de una observación en el monitor y en el detalle del ensayo. Cada lectura se conserva en el archivo de la sesión. Un guion indica que falta un campo. En LTE, el PLMN junto al TAC identifica el área de seguimiento (TAI), y el ECI identifica una celda dentro del PLMN. Los identificadores y las medidas de radio por sí solos dejan la autenticidad de una estación **no determinada**.
+El detalle del historial devuelve todas las lecturas y eventos guardados, incluida la identificación inicial de la placa. El estado que se consulta continuamente conserva una ventana acotada para mostrar el avance. Un guion indica que falta un campo. En LTE, el PLMN junto al TAC identifica el área de seguimiento (TAI), y el ECI identifica una celda dentro del PLMN. Una respuesta CPSI con identidad inválida o radio fuera de Online no se presenta como celda actual identificada; el texto original queda en los eventos. Los identificadores y las medidas de radio por sí solos dejan la autenticidad de una estación **no determinada**. «Observación completada» confirma la ejecución de las consultas, no el registro celular ni Internet.
 
 Los perfiles explícitos de datos pueden modificar el APN almacenado en el CID 1. El SMS utiliza la SIM instalada. La vista previa concede un identificador de un solo uso, válido durante 10 minutos. El panel conserva hasta 16 vistas previas y admite un único ensayo o comprobación de placa en curso.
 
 ## Historial, límites y pruebas
 
-Después del primer ensayo finalizado como **Correcto**, aparece **Ver historial de ensayos** debajo del indicador de actividad. Abre una página paginada con los resultados guardados, incluidos los fallidos e inciertos. Selecciona un ensayo para ver su detalle. Puedes volver a **Pruebas** mientras el ensayo sigue en marcha.
+Después del primer ensayo finalizado correctamente, aparece **Ver historial de ensayos** debajo del indicador de actividad. Abre una página paginada con los resultados guardados, incluidos los fallidos e inciertos. Selecciona un ensayo para ver su detalle. Puedes volver a **Pruebas** mientras el ensayo sigue en marcha.
 
 Cada ensayo iniciado escribe un archivo JSONL en `BK-A7670SA-MASA/bitacoras/panel/` por defecto, incluidas todas las lecturas de una sesión de observación. El directorio base se configura en `BITACORAS` en el archivo de la placa. Spring Boot vuelve a consultar estos archivos al reiniciarse. El número de destino y las credenciales APN se omiten en los registros del controlador y se transmiten al proceso Python por su entrada estándar.
 
 El formulario aplica los límites del controlador para el registro (1–300 s), el prompt SMS (1–60 s), la confirmación SMS (1–120 s), la respuesta del eco (10 000–100 000 ms), la conexión HTTP (20–120 s) y la recepción HTTP (2–120 s). El supervisor aplica un plazo total de 1 200 s por ensayo. Puede ajustarse con `PANEL_TIMEOUT_SECONDS` entre 1 y 3 600 s antes de arrancar Java.
+
+Para ping y HTTP, la ventana de registro también incluye comprobar attach, contexto e IPv4 antes de transmitir. Los estados pendientes se vuelven a consultar dentro del mismo plazo, incluidos los rechazos de registro observados durante esa preparación. Los errores AT o de transporte detienen la sesión, salvo el terminal explícito SIM busy de CPIN durante la preparación. La preparación de radio y SIM tiene su propio límite conjunto de 45 s: después del OK de CFUN se consultan CFUN y CPIN; no se exige recibir un aviso espontáneo READY. NOT READY y SIM busy permiten repetir únicamente CPIN dentro del plazo restante. No se repite el envío de SMS, ping o GET por estas esperas. [Revisión de la secuencia AT](../docs/revision_secuencia_at.md).
 
 Desde la raíz del repositorio, después de compilar el JAR, ejecuta las comprobaciones con puertos en memoria y un controlador de prueba.
 
 ```bash
 .venv/Scripts/python.exe -B -m unittest discover -s BK-A7670SA-MASA -v
 .venv/Scripts/python.exe -B -m unittest discover -s visual-panel/tests -v
+node --test visual-panel/tests/eventos.test.mjs
 ```
 
 [Procedimiento del ensayo y criterios de verificación](../docs/diagramas/guia_testing_brco.md)
