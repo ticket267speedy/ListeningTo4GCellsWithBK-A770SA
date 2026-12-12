@@ -17,13 +17,14 @@ from evidencia import Bitacora, proteger
 from modem_brco import identificar_modem
 from opciones_ensayo import Opciones, validar_opciones
 from sms_mock import EnvioIncierto
+from tanda_sms import enviar_tanda, formar_muestra, resumen_sms
 from terminal_at import FalloPrueba, TerminalAT
 
 
 PRIVADOS = ("destino_sms", "usuario_apn", "clave_apn")
 BAUDIOS_USB = 115200
 BAUDIOS_PANEL = (9600, 19200, 38400, 57600, BAUDIOS_USB, 230400, 460800, 921600)
-CAMPOS = """puerto baudios servicio red espera_registro tipo_demo secuencia rpm temperatura_c bateria_v
+CAMPOS = """puerto baudios servicio red espera_registro tipo_demo cantidad_sms rpm temperatura_c bateria_v
 velocidad_kmh texto_demo destino_sms espera_prompt_sms espera_envio_sms perfil_datos apn_personalizado
 autenticacion usuario_apn clave_apn destino_ping bytes_ping tiempo_ping_ms url_http estado_http
 conexion_http recepcion_http""".split()
@@ -70,7 +71,10 @@ def observar_sesion(at, log, detener, fin):
 
 
 def valores_iniciales():
-    valores = {clave: getattr(config, clave.upper()) for clave in CAMPOS}
+    valores = {clave: getattr(config, clave.upper()) for clave in CAMPOS if clave != "cantidad_sms"}
+    valores["cantidad_sms"] = 1
+    if valores["tipo_demo"] == "contador":
+        valores["tipo_demo"] = "telemetria"
     valores.update(dict.fromkeys(PRIVADOS, ""))
     return valores
 
@@ -79,11 +83,14 @@ def opciones(valores, ejecutar=False):
     if not isinstance(valores, dict) or set(valores) - set(CAMPOS):
         raise ValueError("Hay parámetros desconocidos en el ensayo.")
     o = Opciones(**(valores_iniciales() | valores), bitacoras=config.BITACORAS, consultar_red=False, ejecutar=ejecutar)
+    if type(o.cantidad_sms) is not int or not 1 <= o.cantidad_sms <= 5:
+        raise ValueError("CANTIDAD_SMS debe ser un entero entre 1 y 5.")
     usa_apn_privado = o.servicio in ("ping", "http") and o.perfil_datos == "personalizado"
     if not usa_apn_privado and o.autenticacion in ("pap", "chap") and not (o.usuario_apn or o.clave_apn):
         # Los secretos del archivo local se omiten en el formulario. Este servicio no los necesita.
         o.autenticacion = "ninguna"
-    validar_opciones(o, servicios=("sms", "ping", "http", "celdas"))
+    validar_opciones(o, servicios=("sms", "ping", "http", "celdas"),
+                     tipos_demo=("telemetria", "texto"), construir_muestra=formar_muestra)
     if o.baudios not in BAUDIOS_PANEL:
         raise ValueError("Selecciona una velocidad del puerto ofrecida por el panel.")
     if o.servicio == "celdas" and o.red != "actual":
@@ -109,6 +116,25 @@ def carpeta_panel():
     return Path(__file__).resolve().parent / config.BITACORAS / "panel"
 
 
+def solicitud_pendiente(pendiente, evento, detalle):
+    """Comparte la interpretación de confirmaciones entre sesión viva y recuperación."""
+    if evento == "ENVIO_SMS":
+        return "SMS"
+    if evento == "SMS_ACEPTADO":
+        return None
+    if evento == "TX" and detalle.startswith(("AT+CPING=", "AT+HTTPACTION=")):
+        return "ping" if detalle.startswith("AT+CPING=") else "GET"
+    if evento == "RX" and pendiente:
+        rechazo = detalle in ("ERROR", "NO CARRIER", "NO ANSWER", "BUSY", "ABORTED")
+        if rechazo or detalle.startswith(("+CMS ERROR:", "+CME ERROR:")):
+            return None
+        if pendiente == "ping" and re.fullmatch(r"\+CPING:\s*3\s*,.*", detalle):
+            return None
+        if pendiente == "GET" and re.fullmatch(r"\+HTTPACTION:\s*0\s*,\s*\d{3}\s*,\s*\d+", detalle):
+            return None
+    return pendiente
+
+
 class RegistroPanel(Bitacora):
     """Conserva las confirmaciones físicas incluso si falla el cierre del puerto."""
 
@@ -116,22 +142,24 @@ class RegistroPanel(Bitacora):
         super().__init__(carpeta, id_ensayo)
         self.secretos = tuple(getattr(opciones, clave) for clave in PRIVADOS if getattr(opciones, clave))
         self.aceptacion = None
+        self.sms_solicitados = opciones.cantidad_sms if opciones.servicio == "sms" else 0
+        self.sms_aceptados = 0
+        self.sms_indice = 0
         self.pendiente = None
         self.advertencias = []
 
     def emitir(self, evento, detalle, **campos):
-        if evento == "ENVIO_SMS":
-            self.pendiente = "SMS"
-        elif evento == "TX" and detalle.startswith(("AT+CPING=", "AT+HTTPACTION=")):
-            self.pendiente = "ping" if detalle.startswith("AT+CPING=") else "GET"
-        elif evento == "RX" and self.pendiente:
-            rechazo = detalle in ("ERROR", "NO CARRIER", "NO ANSWER", "BUSY", "ABORTED")
-            if rechazo or detalle.startswith(("+CMS ERROR:", "+CME ERROR:")):
-                self.pendiente = None
-            elif self.pendiente == "ping" and re.fullmatch(r"\+CPING:\s*3\s*,.*", detalle):
-                self.pendiente = None
-            elif self.pendiente == "GET" and re.fullmatch(r"\+HTTPACTION:\s*0\s*,\s*\d{3}\s*,\s*\d+", detalle):
-                self.pendiente = None
+        self.pendiente = solicitud_pendiente(self.pendiente, evento, detalle)
+        if evento in ("SMS_PROGRESO", "ENVIO_SMS", "SMS_ACEPTADO"):
+            self.sms_solicitados = self.sms_solicitados or 1
+        if evento == "SMS_PROGRESO":
+            self.sms_indice = campos["smsIndex"]
+        if evento == "SMS_ACEPTADO":
+            self.sms_aceptados += 1
+        if self.sms_solicitados and evento in ("APERTURA", "SMS_PROGRESO", "ENVIO_SMS", "SMS_ACEPTADO", "RESULTADO"):
+            campos.update(smsRequested=self.sms_solicitados, smsAccepted=self.sms_aceptados)
+            if self.sms_indice:
+                campos["smsIndex"] = self.sms_indice
         detalle = proteger(detalle)
         for secreto in self.secretos:
             detalle = detalle.replace(secreto, "[omitido]")
@@ -142,6 +170,7 @@ class RegistroPanel(Bitacora):
             self.advertencias.append(detalle)
         super().emitir(evento, detalle, **campos)
         entrada = {"event": evento, "time": campos.get("observada") or ahora(), "detail": detalle}
+        entrada.update({clave: campos[clave] for clave in ("smsRequested", "smsAccepted", "smsIndex") if clave in campos})
         if evento == "APERTURA":
             entrada["log"] = self.ruta.name
         if evento == "CELDAS":
@@ -149,18 +178,28 @@ class RegistroPanel(Bitacora):
         publicar(entrada)
 
     def terminar(self, codigo, detalle):
-        if codigo and self.aceptacion:
+        completa = self.sms_solicitados and self.sms_aceptados == self.sms_solicitados
+        if codigo and completa:
             codigo, detalle = 0, self.aceptacion + " " + detalle
-        elif codigo == 2 and self.pendiente:
+        elif (codigo == 2 or codigo == 0 and self.sms_solicitados and not completa) and self.pendiente:
             codigo = 3
             detalle += f" La solicitud de {self.pendiente} pudo salir sin confirmación."
+        elif codigo == 0 and self.sms_solicitados and not completa:
+            codigo = 2
+        if self.sms_solicitados:
+            resumen = resumen_sms(self.sms_aceptados, self.sms_solicitados)
+            if resumen not in detalle:
+                detalle = resumen + " " + detalle
         if self.advertencias:
             detalle += " " + " ".join(self.advertencias)
         for secreto in self.secretos:
             detalle = detalle.replace(secreto, "[omitido]")
         detalle = proteger(detalle)
         self.emitir("RESULTADO", detalle, codigo_salida=codigo)
-        return {"status": ESTADOS[codigo], "detail": detalle, "log": self.ruta.name}
+        resultado = {"status": ESTADOS[codigo], "detail": detalle, "log": self.ruta.name}
+        if self.sms_solicitados:
+            resultado.update(smsRequested=self.sms_solicitados, smsAccepted=self.sms_aceptados)
+        return resultado
 
 
 class ConexionRechazada(Exception):
@@ -245,6 +284,8 @@ def prueba_fisica(o, id_ensayo, *, detener=None):
                     etapa = "la ejecución del ensayo"
                     if es_monitor:
                         detalle, celdas = observar_sesion(at, log, detener, fin)
+                    elif o.servicio == "sms":
+                        detalle = enviar_tanda(at, o, advertencias=log.advertencias)
                     else:
                         detalle, _ = operar(at, o)
                 except (FalloPrueba, OSError, KeyboardInterrupt, ConexionRechazada) as error:
@@ -278,7 +319,8 @@ def leer_ensayo(ruta, *, completo=False):
     fila = None
     eventos = []
     aceptacion = None
-    envio = False
+    pendiente = None
+    solicitados = aceptados = 0
     with ruta.open(encoding="utf-8", errors="replace") as archivo:
         for linea in archivo:
             try:
@@ -287,9 +329,14 @@ def leer_ensayo(ruta, *, completo=False):
                 if evento == "APERTURA":
                     fila = dict(id=p["id_ensayo"], service=p["servicio"], red=p["red"], started=hora,
                                 log=ruta.name, events=eventos)
+                    if p["servicio"] == "sms":
+                        solicitados = p.get("smsRequested", 1)
+                        if type(solicitados) is not int or not 1 <= solicitados <= 5:
+                            solicitados = 1
                 if fila is None:
                     continue
                 entrada = dict(event=evento, time=hora, detail=detalle)
+                entrada.update({clave: p[clave] for clave in ("smsRequested", "smsAccepted", "smsIndex") if clave in p})
                 if p.get("transitorio") is True:
                     entrada["transient"] = True
                 eventos.append(entrada)
@@ -297,8 +344,12 @@ def leer_ensayo(ruta, *, completo=False):
                     del eventos[0]
                 if evento == "SMS_ACEPTADO":
                     aceptacion = detalle
-                if evento == "ENVIO_SMS" or evento == "TX" and detalle.startswith(("AT+CPING=", "AT+HTTPACTION=")):
-                    envio = True
+                    aceptados += 1
+                if evento in ("ENVIO_SMS", "SMS_ACEPTADO"):
+                    solicitados = solicitados or 1  # Compatibilidad con bitácoras anteriores.
+                pendiente = solicitud_pendiente(pendiente, evento, detalle)
+                if solicitados:
+                    fila.update(smsRequested=solicitados, smsAccepted=aceptados)
                 if evento == "RESULTADO":
                     fila.update(status=ESTADOS[p["codigo_salida"]], detail=detalle, finished=hora)
                 if evento == "CELDAS" and isinstance(p.get("cells"), list):
@@ -312,8 +363,14 @@ def leer_ensayo(ruta, *, completo=False):
             except (ValueError, KeyError, TypeError):
                 continue
     if fila and "finished" not in fila:
-        estado = "passed" if aceptacion else "uncertain" if envio else "failed"
-        detalle = (aceptacion or "Se interrumpió la sesión.") + " Falta el registro final de cierre."
+        completa = solicitados and aceptados == solicitados
+        estado = "passed" if completa else "uncertain" if pendiente else "failed"
+        detalle = ((resumen_sms(aceptados, solicitados) if solicitados else "Se interrumpió la sesión.")
+                   + " Falta el registro final de cierre.")
+        if pendiente:
+            detalle += f" La solicitud de {pendiente} pudo salir sin confirmación."
+        if completa and aceptacion:
+            detalle += " " + aceptacion
         fila.update(status=estado, detail=detalle, finished=eventos[-1]["time"])
     return fila
 
@@ -340,11 +397,23 @@ def completar_log(peticion):
     if fila and not any(e["event"] == "RESULTADO" for e in fila["events"]):
         with ruta.open("rb+") as archivo:
             registro = dict(hora=ahora(), evento="RESULTADO", detalle=proteger(peticion["detail"]), codigo_salida=codigo)
+            if "smsRequested" in fila:
+                # La evidencia durable decide si la tanda terminó o quedó parcial.
+                registro.update(smsRequested=fila["smsRequested"], smsAccepted=fila["smsAccepted"],
+                                codigo_salida={estado: valor for valor, estado in ESTADOS.items()}[fila["status"]])
+                if (peticion["status"] != fila["status"] or peticion.get("smsAccepted") != fila["smsAccepted"]
+                        or peticion.get("smsRequested") != fila["smsRequested"]):
+                    registro["detalle"] = fila["detail"]
+                resumen = resumen_sms(fila["smsAccepted"], fila["smsRequested"])
+                if resumen not in registro["detalle"]:
+                    registro["detalle"] = resumen + " " + registro["detalle"]
             archivo.seek(-1, os.SEEK_END)
             if archivo.read(1) != b"\n":
                 archivo.write(b"\n")
             archivo.write((json.dumps(registro, ensure_ascii=False) + "\n").encode("utf-8"))
-    return {}
+    final = leer_ensayo(ruta)
+    return {clave: final[clave] for clave in ("status", "detail", "log", "smsRequested", "smsAccepted")
+            if clave in final}
 
 
 def atender(peticion, *, detener=None):
@@ -380,6 +449,9 @@ def atender(peticion, *, detener=None):
             f"Monitor de celdas en el puerto {o.puerto or 'automático'}, {o.baudios} baud. "
             f"Pausa de {PAUSA_OBSERVACION} s después de cada lectura. Se inician lecturas durante un máximo "
             f"de {duracion_monitor()} s. Al detener, se completa la lectura pendiente (hasta 30 s).")
+        if o.servicio == "sms":
+            tanda = "1 SMS." if o.cantidad_sms == 1 else f"{o.cantidad_sms} SMS con el mismo contenido."
+            previa = tanda + "\n" + previa
         return {"preview": previa, "executable": listo,
                 "reason": "" if listo else "Introduce el número autorizado para ejecutar este SMS.",
                 "options": {clave: getattr(o, clave) for clave in CAMPOS if clave not in PRIVADOS}}

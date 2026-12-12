@@ -67,6 +67,7 @@ const hitos = new Map(Object.entries({
   ENVIO_SMS: [sms, "Solicitud de envío del mensaje"],
   CANCELACION: [sms, "Cancelación de la entrada del mensaje"],
   SMS_ACEPTADO: [sms, "Mensaje aceptado por la red"],
+  SMS_PROGRESO: [sms, "Avance de la tanda"],
   PING: [ping, "Resultado del eco ICMP"],
   HTTP: [http, "Resultado del GET"],
   RESTAURACION_PENDIENTE: [cierre, "Ajustes pendientes de restauración"],

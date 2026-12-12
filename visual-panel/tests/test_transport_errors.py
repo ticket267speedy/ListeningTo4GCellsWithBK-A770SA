@@ -82,13 +82,14 @@ class ErroresTransporte(unittest.TestCase):
         self.assertIn("ReadFile failed", resultado["detail"])
 
     def test_sms_incierto_conserva_la_causa_y_no_la_confunde_con_cierre(self):
+        self.o = puente.opciones({"servicio": "sms"})
         for causa in (SerialException("ReadFile failed"), KeyboardInterrupt()):
             with self.subTest(causa=type(causa).__name__):
-                def enviar(at, _):
+                def enviar(at, _, **_campos):
                     at.emitir("ENVIO_SMS", "Un Ctrl-Z.")
                     raise puente.EnvioIncierto("No se confirmó el envío.") from causa
 
-                with patch.object(puente, "operar", side_effect=enviar), \
+                with patch.object(puente, "enviar_tanda", side_effect=enviar), \
                         patch.object(fixtures.PuertoMemoria, "__exit__", side_effect=OSError("CloseHandle failed")):
                     resultado = puente.prueba_fisica(self.o, self.id)
                 self.assertEqual(resultado["status"], "uncertain")
@@ -106,12 +107,14 @@ class ErroresTransporte(unittest.TestCase):
         self.assertIn("No se pudo confirmar", cierre["detail"])
 
     def test_cierre_fallido_con_sms_aceptado_conserva_aceptacion(self):
-        def enviar(at, _):
+        self.o = puente.opciones({"servicio": "sms"})
+
+        def enviar(at, _, **_campos):
             at.emitir("ENVIO_SMS", "Un Ctrl-Z.")
             at.emitir("SMS_ACEPTADO", "SMS aceptado con referencia 9.")
-            return "SMS aceptado.", 9
+            return "SMS aceptado."
 
-        with patch.object(puente, "operar", side_effect=enviar), \
+        with patch.object(puente, "enviar_tanda", side_effect=enviar), \
                 patch.object(fixtures.PuertoMemoria, "__exit__", side_effect=OSError("CloseHandle failed")):
             resultado = puente.prueba_fisica(self.o, self.id)
         self.assertEqual(resultado["status"], "passed")

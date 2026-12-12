@@ -39,9 +39,10 @@ def perfil_solicitado(o):
     return o.apn_personalizado, Autenticacion(modo, o.usuario_apn, o.clave_apn)
 
 
-def validar_opciones(o, *, servicios=("sms", "ping", "http")):
+def validar_opciones(o, *, servicios=("sms", "ping", "http"),
+                     tipos_demo=("telemetria", "texto", "contador"), construir_muestra=formar_muestra):
     elecciones = {"servicio": servicios, "red": ("actual", "auto", "gsm", "lte"),
-                  "tipo_demo": ("telemetria", "texto", "contador"),
+                  "tipo_demo": tipos_demo,
                   "perfil_datos": ("actual", "brco", "movistar", "personalizado"),
                   "autenticacion": ("ninguna", "pap", "chap")}
     for nombre, permitidas in elecciones.items():
@@ -95,7 +96,7 @@ def validar_opciones(o, *, servicios=("sms", "ping", "http")):
         correcta = False
     if not correcta:
         raise ValueError("URL_HTTP debe indicar una URL http:// con servidor, sin credenciales ni fragmento.")
-    o.muestra = formar_muestra(o)
+    o.muestra = construir_muestra(o)
 
 
 def cargar(argumentos=None, *, solo_sms=False, fuente=config):

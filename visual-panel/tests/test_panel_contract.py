@@ -71,6 +71,29 @@ builtins.__import__ = guarded_import
         lines = self.invoke({"action": "preview", "options": {"servicio": "sms"}})
         self.assertFalse(lines[-1]["result"]["executable"])
 
+    def test_panel_defaults_and_messages_have_no_sequence(self):
+        defaults = self.invoke({"action": "defaults"})[-1]["result"]["options"]
+        self.assertEqual(defaults["cantidad_sms"], 1)
+        self.assertNotIn("secuencia", defaults)
+        for tipo in ("telemetria", "texto"):
+            with self.subTest(tipo=tipo):
+                result = self.invoke({"action": "preview", "options": {
+                    "servicio": "sms", "tipo_demo": tipo, "texto_demo": "Mi prueba", "cantidad_sms": 5}})[-1]["result"]
+                self.assertIn("5 SMS", result["preview"])
+                self.assertNotIn("seq=", result["preview"])
+                self.assertNotIn("secuencia", result["options"])
+                if tipo == "texto":
+                    self.assertEqual(result["preview"].splitlines()[-1], "Mi prueba")
+
+    def test_invalid_sms_count_and_legacy_fields_never_import_serial(self):
+        invalid = [{"cantidad_sms": value} for value in (0, 6, -1, True, False, 1.5, "2", None)]
+        invalid += [{"secuencia": 1}, {"tipo_demo": "contador"}]
+        for options in invalid:
+            with self.subTest(options=options):
+                lines = self.invoke({"action": "run", "id": str(uuid4()), "options": {
+                    "servicio": "sms", "destino_sms": "+12025550123", **options}})
+                self.assertIn("error", lines[-1])
+
 
 class PanelContract(unittest.TestCase):
     @classmethod
@@ -299,6 +322,8 @@ class PanelContract(unittest.TestCase):
         cases = [("servicio", "both"), ("servicio", ["sms", "celdas"]),
                  ("red", "5g"), ("baudios", True), ("baudios", None),
                  ("baudios", 115200.5), ("espera_registro", 0), ("espera_registro", 301),
+                 ("cantidad_sms", 0), ("cantidad_sms", 6), ("cantidad_sms", True),
+                 ("cantidad_sms", 2.5), ("cantidad_sms", "2"), ("cantidad_sms", None),
                  ("bytes_ping", 189), ("tiempo_ping_ms", 9999), ("conexion_http", 121),
                  ("recepcion_http", 1), ("destino_sms", "+1\rAT+CFUN=0"),
                  ("url_http", "http://user:password@example.test/"),
@@ -529,6 +554,87 @@ class PanelContract(unittest.TestCase):
                 time.sleep(0.15)
                 self.assertEqual(len(self.runs()) - before, 1)
 
+    def test_sms_batch_progress_survives_state_reads_and_history(self):
+        before = len(self.runs())
+        token = self.preview(cantidad_sms=3, texto_demo="probe batch progress")
+        self.start(token)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            _, state = self.request("GET", "/api/state")
+            active = state.get("active")
+            if active and active.get("id") == token and active.get("smsIndex") == 2:
+                break
+            time.sleep(0.02)
+        else:
+            self.fail(f"La tanda no publicó el progreso intermedio: {state}")
+        self.assertEqual((active["smsRequested"], active["smsAccepted"]), (3, 1))
+        self.assertEqual(active["detail"], "Enviando SMS 2 de 3.")
+        progress = [event for event in active["events"] if event["event"] == "SMS_PROGRESO"][-1]
+        self.assertEqual((progress["smsRequested"], progress["smsAccepted"], progress["smsIndex"]), (3, 1, 2))
+        self.assertEqual(self.request("GET", "/api/history/" + token)[0], 404)
+        _, restored = self.request("GET", "/api/state")
+        restored_entry = next(row for row in [restored["active"], *restored["history"]]
+                              if row and row["id"] == token)
+        self.assertEqual(restored_entry["smsRequested"], 3)
+        self.assertGreaterEqual(restored_entry["smsAccepted"], 1)
+        result = self.terminal(token)
+        self.assertEqual((result["status"], result["smsRequested"], result["smsAccepted"]), ("passed", 3, 3))
+        code, detail = self.request("GET", "/api/history/" + token)
+        self.assertEqual(code, 200, detail)
+        self.assertEqual((detail["smsRequested"], detail["smsAccepted"]), (3, 3))
+        self.assertEqual(len(self.runs()) - before, 1)
+
+    def test_sms_batch_failure_and_lost_result_preserve_confirmed_count(self):
+        cases = (("probe batch partial", "failed", 1),
+                 ("probe batch pending", "uncertain", 1),
+                 ("probe batch rejected", "failed", 1),
+                 ("probe batch cme", "failed", 1),
+                 ("probe batch failed", "failed", 1),
+                 ("probe batch timeout", "uncertain", 1),
+                 ("probe batch complete", "passed", 3))
+        for behavior, status, accepted in cases:
+            with self.subTest(behavior=behavior):
+                before = len(self.runs())
+                token = self.preview(cantidad_sms=3, texto_demo=behavior)
+                self.start(token)
+                result = self.terminal(token)
+                self.assertEqual((result["status"], result["smsRequested"], result["smsAccepted"]),
+                                 (status, 3, accepted))
+                if behavior == "probe batch complete":
+                    self.assertIn("Cierre pendiente", result["detail"])
+                code, detail = self.request("GET", "/api/history/" + token)
+                self.assertEqual(code, 200, detail)
+                self.assertEqual((detail["status"], detail["smsRequested"], detail["smsAccepted"]),
+                                 (status, 3, accepted))
+                _, page = self.request("GET", "/api/history?page=1&size=1")
+                self.assertEqual(page["rows"][0]["id"], token)
+                self.assertEqual((page["rows"][0]["smsRequested"], page["rows"][0]["smsAccepted"]), (3, accepted))
+                self.assertEqual(self.request("POST", "/api/run", {"token": token})[0], 409)
+                self.assertEqual(len(self.runs()) - before, 1)
+
+    def test_sms_finish_reconciles_events_written_before_ipc_loss(self):
+        cases = (("probe batch durable accepted", "passed", 3, "SMS_ACEPTADO"),
+                 ("probe batch durable pending", "uncertain", 1, "ENVIO_SMS"),
+                 ("probe batch durable rejected", "failed", 1, "RX"))
+        for behavior, status, accepted, hidden_event in cases:
+            with self.subTest(behavior=behavior):
+                before = len(self.runs())
+                token = self.preview(cantidad_sms=3, texto_demo=behavior)
+                self.start(token)
+                result = self.terminal(token)
+                code, detail = self.request("GET", "/api/history/" + token)
+                self.assertEqual(code, 200, detail)
+                self.assertEqual((result["status"], result["smsRequested"], result["smsAccepted"]),
+                                 (status, 3, accepted))
+                self.assertEqual((detail["status"], detail["smsRequested"], detail["smsAccepted"]),
+                                 (status, 3, accepted))
+                self.assertEqual(result["detail"], detail["detail"])
+                visible_count = sum(entry["event"] == hidden_event for entry in result["events"])
+                durable_count = sum(entry["event"] == hidden_event for entry in detail["events"])
+                self.assertEqual(durable_count, visible_count + 1)
+                self.assertEqual(self.request("POST", "/api/run", {"token": token})[0], 409)
+                self.assertEqual(len(self.runs()) - before, 1)
+
     def test_timeout_ends_child_before_allowing_next_run(self):
         before = len(self.runs())
         token = self.preview(texto_demo="probe hang")
@@ -636,9 +742,11 @@ class PanelContract(unittest.TestCase):
         accepted_result = self.terminal(accepted)
         self.assertEqual(accepted_result["status"], "passed")
         self.assertEqual(accepted_result["observationCount"], 3)
-        uncertain = self.preview(texto_demo="probe lost")
+        uncertain = self.preview(cantidad_sms=3, texto_demo="probe batch pending")
         self.start(uncertain)
-        self.assertEqual(self.terminal(uncertain)["status"], "uncertain")
+        uncertain_result = self.terminal(uncertain)
+        self.assertEqual(uncertain_result["status"], "uncertain")
+        self.assertEqual((uncertain_result["smsRequested"], uncertain_result["smsAccepted"]), (3, 1))
         rejected = self.preview(texto_demo="probe missing usb")
         self.start(rejected)
         self.rejected(rejected)
@@ -656,6 +764,7 @@ class PanelContract(unittest.TestCase):
         self.assertEqual(detail["observations"], accepted_result["observations"])
         self.assertEqual(detail["observationCount"], 3)
         self.assertEqual(rows[uncertain]["status"], "uncertain")
+        self.assertEqual((rows[uncertain]["smsRequested"], rows[uncertain]["smsAccepted"]), (3, 1))
         self.assertNotIn(rejected, rows)
         self.assertIsNone(state["active"])
         self.assertEqual(self.request("POST", "/api/run", {"token": accepted})[0], 409)

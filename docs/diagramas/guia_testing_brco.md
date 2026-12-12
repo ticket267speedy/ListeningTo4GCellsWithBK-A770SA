@@ -70,7 +70,7 @@ La versión 5 unifica los retornos e incorpora el ciclo del panel local. Los fal
 
 **Separación entre mensajería y datos.** El SMS no requiere preparar APN ni una dirección IP. Las pruebas IP sí requieren perfil del operador, registro de paquetes, contexto activo e IPv4 utilizable. GPRS/EDGE corresponde a la prueba de datos sobre GSM; no es un tipo de contenido SMS.
 
-**Una transmisión por prueba.** Se solicita un SMS, un eco o una petición HTTP. No se repite automáticamente para ocultar un fallo o una confirmación ausente.
+**Cantidad definida antes de transmitir.** El panel permite entre uno y cinco SMS con el mismo contenido. Cada llamada al flujo de mensajería transmite un único SMS. Tras su aceptación se esperan 2 s antes de la siguiente llamada. Un fallo o una confirmación incierta detiene la tanda. El historial conserva aceptados y solicitados. Para ping y HTTP se solicita un eco o una petición. No hay reenvíos automáticos para ocultar un fallo.
 
 **Resultados distintos.** SMS aceptado no significa recibido por el teléfono. Un paquete pudo circular aunque la comprobación posterior de conexión falle. Estas situaciones no deben convertirse en un «éxito» o «no enviado» genérico.
 

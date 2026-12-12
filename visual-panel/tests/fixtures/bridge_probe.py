@@ -70,7 +70,8 @@ def main():
             emit({"error": "Página o tamaño inválidos.", "code": 400})
             return 0
         rows = history_rows(history_dir, request.get("activeId"))
-        fields = ("id", "service", "red", "status", "detail", "started", "finished", "log", "observationCount")
+        fields = ("id", "service", "red", "status", "detail", "started", "finished", "log", "observationCount",
+                  "smsRequested", "smsAccepted", "smsIndex")
         summaries = [{key: row[key] for key in fields if key in row} for row in rows]
         start = (page - 1) * size
         emit({"result": {"page": page, "size": size, "total": len(rows),
@@ -93,11 +94,27 @@ def main():
         with Path(os.environ["PANEL_PROBE_LOG"]).open("a", encoding="utf-8") as trace:
             trace.write(json.dumps({"action": "finish", "id": request["id"]}) + "\n")
         path = history_dir / (request["id"] + ".json")
+        result = {}
         if path.is_file():
             record = json.loads(path.read_text(encoding="utf-8"))
             record.update(status=request["status"], detail=request["detail"], finished=now())
+            if record["service"] == "sms":
+                pending = False
+                for entry in record["events"]:
+                    if entry["event"] == "ENVIO_SMS":
+                        pending = True
+                    elif entry["event"] == "SMS_ACEPTADO" or entry["event"] == "RX" and entry["detail"].startswith(("+CMS ERROR:", "+CME ERROR:")):
+                        pending = False
+                complete = record["smsAccepted"] == record["smsRequested"]
+                status = "passed" if complete else "uncertain" if pending else "failed"
+                if status != request["status"] or record["smsAccepted"] != request.get("smsAccepted"):
+                    detail = f"SMS aceptados: {record['smsAccepted']} de {record['smsRequested']}. "
+                    detail += "Cierre pendiente de verificar." if complete else (
+                        "El SMS en curso pudo salir sin confirmación." if pending else "Tanda incompleta.")
+                    record.update(status=status, detail=detail)
             path.write_text(json.dumps(record), encoding="utf-8")
-        emit({"result": {}})
+            result = {key: record[key] for key in ("status", "detail", "log", "smsRequested", "smsAccepted", "smsIndex") if key in record}
+        emit({"result": result})
         return 0
     if action in ("defaults", "preview"):
         bridge = Path(os.environ["PANEL_TEST_REAL_BRIDGE"])
@@ -151,14 +168,19 @@ def main():
               "log": record_path.name}
     if options["servicio"] == "celdas":
         record["cells"] = CELLS
+    if options["servicio"] == "sms":
+        record.update(smsRequested=options.get("cantidad_sms", 1), smsAccepted=0, smsIndex=0)
 
-    def event(name, detail, **fields):
+    def event(name, detail, *, publish=True, **fields):
         entry = {"event": name, "detail": detail, "time": now(), **fields}
+        record.update({key: fields[key] for key in ("smsRequested", "smsAccepted", "smsIndex") if key in fields})
         record["events"].append(entry)
         record_path.write_text(json.dumps(record), encoding="utf-8")
-        emit(entry)
+        if publish:
+            emit(entry)
 
-    event("APERTURA", "Puerto de prueba en memoria.", log=record_path.name)
+    event("APERTURA", "Puerto de prueba en memoria.", log=record_path.name,
+          **{key: record[key] for key in ("smsRequested", "smsAccepted") if key in record})
     if monitor:
         record.update(observationCount=0, observations=[], cells=[])
         while not stop.is_set():
@@ -184,11 +206,38 @@ def main():
         pause_until_timeout()
     if behavior == "probe slow":
         time.sleep(0.8)
+    if options["servicio"] == "sms" and behavior not in ("probe failed", "probe uncertain"):
+        for index in range(1, record["smsRequested"] + 1):
+            event("SMS_PROGRESO", f"Enviando SMS {index} de {record['smsRequested']}.",
+                  smsRequested=record["smsRequested"], smsAccepted=record["smsAccepted"], smsIndex=index)
+            if index == 2 and behavior == "probe batch progress":
+                time.sleep(0.6)
+            event("ENVIO_SMS", "Solicitud del puerto de prueba en memoria.",
+                  publish=not (index == 2 and behavior == "probe batch durable pending"))
+            if index == 2:
+                if behavior in ("probe batch pending", "probe batch durable pending"):
+                    return 2
+                if behavior == "probe batch timeout":
+                    pause_until_timeout()
+                if behavior in ("probe batch rejected", "probe batch cme", "probe batch failed", "probe batch durable rejected"):
+                    event("RX", "+CME ERROR: 30" if behavior == "probe batch cme" else "+CMS ERROR: 42",
+                          publish=behavior != "probe batch durable rejected")
+                    if behavior != "probe batch failed":
+                        return 2
+                    break
+            event("SMS_ACEPTADO", f"SMS aceptado con referencia {index}.",
+                  publish=not (index == record["smsRequested"] and behavior == "probe batch durable accepted"),
+                  smsRequested=record["smsRequested"], smsAccepted=record["smsAccepted"] + 1, smsIndex=index)
+            if index == 1 and behavior == "probe batch partial":
+                return 2
+        if behavior in ("probe batch complete", "probe batch durable accepted"):
+            return 2
     event("CIERRE", "Sesión de prueba cerrada.")
-    status = {"probe uncertain": "uncertain", "probe failed": "failed"}.get(behavior, "passed")
+    status = {"probe uncertain": "uncertain", "probe failed": "failed", "probe batch failed": "failed"}.get(behavior, "passed")
     record.update(status=status, detail="Resultado del puente de prueba.", finished=now())
     record_path.write_text(json.dumps(record), encoding="utf-8")
     result = {"status": status, "detail": "Resultado del puente de prueba.", "log": record_path.name}
+    result.update({key: record[key] for key in ("smsRequested", "smsAccepted", "smsIndex") if key in record})
     if options["servicio"] == "celdas":
         result["cells"] = record["cells"]
         if monitor:

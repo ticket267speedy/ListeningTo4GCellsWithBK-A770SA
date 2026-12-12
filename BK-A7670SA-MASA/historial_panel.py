@@ -4,7 +4,8 @@ from pathlib import Path
 from uuid import UUID
 
 
-CAMPOS_RESUMEN = ("id", "service", "red", "status", "detail", "started", "finished", "log", "observationCount")
+CAMPOS_RESUMEN = ("id", "service", "red", "status", "detail", "started", "finished", "log", "observationCount",
+                 "smsRequested", "smsAccepted")
 ESTADOS_FINALES = {"passed", "failed", "uncertain"}
 
 

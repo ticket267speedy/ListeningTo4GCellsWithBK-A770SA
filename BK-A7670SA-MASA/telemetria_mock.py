@@ -18,7 +18,7 @@ class TelemetriaMock:
     bateria_v: float = 12.4
     velocidad_kmh: float = 42.0
 
-    def a_sms(self) -> str:
+    def a_sms(self, *, incluir_secuencia=True) -> str:
         """Construye un único SMS, marcado MOCK y limitado a 160 caracteres.
 
         Sólo se usan letras ASCII, números, espacios y los signos = . -.
@@ -42,8 +42,9 @@ class TelemetriaMock:
         if self.bateria_v < 0 or self.velocidad_kmh < 0:
             raise ValueError("La batería y la velocidad no pueden ser negativas.")
 
+        secuencia = f" seq={self.secuencia}" if incluir_secuencia else ""
         mensaje = (
-            f"OHM MOCK seq={self.secuencia} rpm={self.rpm} "
+            f"OHM MOCK{secuencia} rpm={self.rpm} "
             f"tempC={self.temperatura_c:.1f} batV={self.bateria_v:.1f} "
             f"velKmh={self.velocidad_kmh:.1f}"
         )

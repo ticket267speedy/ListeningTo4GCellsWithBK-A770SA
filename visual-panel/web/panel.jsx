@@ -58,7 +58,7 @@ function Fields({opts, change, ports, portsLoaded, refresh, portInfo, baudRates,
           <select value={opts.baudios} aria-describedby="baud-help" onChange={e => change("baudios", Number(e.target.value))}>
             {baudRates.map(rate => <option key={rate} value={rate}>{rate}</option>)}
           </select></label>
-        <p className="hint wide" id="baud-help">USB: 115200 recomendado. Esta selección abre el puerto del PC; no cambia la UART del módem. Para ESP32, ambos extremos deben coincidir.</p>
+        <p className="hint wide" id="baud-help">En UART, emisor y receptor deben usar la misma velocidad.</p>
         <div className="wide port-line"><label className="field"><span>Puerto AT</span>
           <select value={opts.puerto ?? ""} onChange={e => change("puerto", e.target.value || null)}>
             <option value="">Detectar un único puerto AT</option>
@@ -74,8 +74,9 @@ function Fields({opts, change, ports, portsLoaded, refresh, portInfo, baudRates,
     {opts.servicio === "sms" && <div className="group"><h3>Mensaje de prueba</h3>
       <div className="fields">
         <SmsDestination campos={phone} change={changePhone} attempted={phoneAttempted}/>
-        {select("tipo_demo","Tipo de muestra",{telemetria:"Telemetría",contador:"Contador",texto:"Texto"})}
-        {num("secuencia","Secuencia",1)}
+        {select("tipo_demo","Tipo de muestra",{telemetria:"Telemetría",texto:"Texto"})}
+        <Choice title="Cantidad de SMS" items={{1:"1 SMS",2:"2 SMS",3:"3 SMS",4:"4 SMS",5:"5 SMS"}}
+          value={opts.cantidad_sms ?? 1} onChange={value=>change("cantidad_sms",Number(value))}/>
         {opts.tipo_demo === "texto" && input("texto_demo","Texto de la muestra",{required:true})}
         {opts.tipo_demo === "telemetria" && <>
           {num("rpm","Revoluciones (rpm)",0)}{num("temperatura_c","Temperatura (°C)",undefined,undefined,"any")}
@@ -154,6 +155,11 @@ function RunHeading({run}) {
       {run.service !== "celdas" && networks[run.red] && <> · Red {networks[run.red]}</>}</p></>;
 }
 
+function SmsProgress({run}) {
+  if (run.service !== "sms" || !run.smsRequested) return null;
+  return <p className="reading-count">SMS aceptados por la red <strong>{run.smsAccepted ?? 0} de {run.smsRequested}</strong></p>;
+}
+
 function RunSummary({run, historyAvailable}) {
   if (!run) return <p className="empty">Aquí aparecerá el avance del ensayo cuando lo inicies.</p>;
   const active = run.status === "connecting" || run.status === "running";
@@ -161,12 +167,13 @@ function RunSummary({run, historyAvailable}) {
   const lastReading = cells && run.observations?.at(-1);
   const time = run.observedAt ?? lastReading?.time;
   const latestProgress = active && !cells ? run.events?.findLast(e =>
-    ["TX", "ESPERA", "SIM", "REGISTRO", "PERFIL", "CONFIG", "DATOS"].includes(e.event)) : null;
+    ["TX", "ESPERA", "SIM", "REGISTRO", "PERFIL", "CONFIG", "DATOS", "SMS_PROGRESO", "SMS_ACEPTADO"].includes(e.event)) : null;
   return <div className="result">
     <RunHeading run={run}/>
     <p className="result-detail">{latestProgress
       ? latestProgress.event === "TX" ? describirComando(latestProgress.detail, run.service).significado
         : latestProgress.detail : run.detail}</p>
+    <SmsProgress run={run}/>
     {cells && run.status !== "connecting" && <dl className="reading-stats">
       <div><dt>Lecturas registradas</dt><dd>{run.observationCount ?? 0}</dd></div>
       <div><dt>Última lectura</dt><dd>{time ? <time dateTime={time}>{clock(time)}</time> : "Pendiente"}</dd></div>
@@ -230,6 +237,7 @@ const RunDetail = React.memo(function RunDetail({run}) {
   const stages = agruparEventos(events,run.service);
   return <div className="result"><RunHeading run={run}/>
     <p className="result-detail">{run.detail}</p>
+    <SmsProgress run={run}/>
     {run.service === "celdas" && <CellReadings run={run}/>}
     <section className="event-section"><h3>Eventos del ensayo</h3>
       {events.length === 0 ? <p className="hint">La bitácora no contiene eventos.</p> : <>
@@ -504,10 +512,12 @@ function App() {
     </section><aside>
       <section className="card preview"><h2>Vista previa</h2>
         {preview ? <><div className="run-title"><strong>{services[opts.servicio]}</strong></div>
+          {opts.servicio === "sms" && opts.cantidad_sms > 1 && <p className="hint">2 s entre envíos. La tanda se detiene ante un fallo.</p>}
           <pre>{preview.preview}</pre>
           {preview.reason && <p className="error">{preview.reason}</p>}
           <button type="button" disabled={!preview.executable || !!action || !!state.active || !online} className="execute" onClick={run}>
-            {opts.servicio === "celdas" ? "Iniciar observación" : "Ejecutar una vez en la placa"}</button></> :
+            {opts.servicio === "celdas" ? "Iniciar observación" : opts.servicio === "sms"
+              ? `Enviar ${opts.cantidad_sms ?? 1} SMS` : "Ejecutar una vez en la placa"}</button></> :
           <p className="empty">Prepara la vista previa para revisar la operación y habilitar su ejecución.</p>}
       </section>
       <section className="card session-summary"><h2>{state.active ? "Ensayo activo" : current ? "Último ensayo" : "Estado del ensayo"}</h2>

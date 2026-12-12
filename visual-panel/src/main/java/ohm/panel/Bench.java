@@ -15,7 +15,6 @@ final class Bench {
     private ObjectNode active;
     private ObjectNode lastError;
     private Bridge.Observation observation;
-    private String acceptance;
     private boolean submitted;
     private boolean closing;
     private boolean hasSuccessfulTrials;
@@ -100,6 +99,10 @@ final class Bench {
                 .put("status", "connecting").put("detail", "Comprobando puerto AT e identidad de la placa.")
                 .put("started", Instant.now().toString());
         active.putArray("events");
+        if (active.path("service").asText().equals("sms")) {
+            active.put("smsRequested", request.path("options").path("cantidad_sms").asInt(1))
+                    .put("smsAccepted", 0).put("smsIndex", 0);
+        }
         observation = null;
         if (active.path("service").asText().equals("celdas")) {
             observation = new Bridge.Observation(id);
@@ -107,7 +110,6 @@ final class Bench {
             active.putArray("observations");
         }
         var control = observation;
-        acceptance = null;
         submitted = false;
         lastError = null;
         var reply = active.deepCopy();
@@ -138,7 +140,17 @@ final class Bench {
         }
         if (event.equals("ENVIO_SMS") || event.equals("TX") &&
                 (detail.startsWith("AT+CPING=") || detail.startsWith("AT+HTTPACTION="))) submitted = true;
-        if (event.equals("SMS_ACEPTADO")) acceptance = detail;
+        if (active.path("service").asText().equals("sms")) {
+            if (event.equals("SMS_ACEPTADO")) {
+                active.put("smsAccepted", active.path("smsAccepted").asInt() + 1);
+                submitted = false;
+            }
+            if (event.equals("RX") && (Set.of("ERROR", "NO CARRIER", "NO ANSWER", "BUSY", "ABORTED").contains(detail)
+                    || detail.startsWith("+CMS ERROR:") || detail.startsWith("+CME ERROR:"))) submitted = false;
+            copySmsProgress(entry, active);
+            copySmsProgress(entry, visible);
+            if (event.equals("SMS_PROGRESO")) active.put("detail", detail);
+        }
         if (event.equals("CELDAS") && entry.path("cells").isArray() && observation != null) {
             var snapshot = visible.deepCopy();
             snapshot.remove("event");
@@ -159,8 +171,7 @@ final class Bench {
         ObjectNode result;
         try {
             result = bridge.call(request, runTimeout, entry -> event(id, entry), control);
-            var states = Set.of("passed", "failed", "uncertain");
-            if (!states.contains(result.path("status").asText()) || !result.path("detail").isTextual()) {
+            if (!validResult(result)) {
                 throw new Panel.Problem(502, "El controlador devolvió un resultado incompleto.");
             }
         } catch (RuntimeException error) {
@@ -173,12 +184,20 @@ final class Bench {
                 }
                 result = Panel.object().put("status", submitted ? "uncertain" : "failed")
                         .put("detail", reason + (submitted ? " La operación pudo salir sin confirmación." : ""));
-                if (acceptance != null) {
-                    result.put("status", "passed").put("detail", acceptance + " Cierre pendiente de verificar. " + reason);
+                if (active.path("service").asText().equals("sms")) {
+                    copySmsProgress(active, result);
+                    int requested = active.path("smsRequested").asInt();
+                    int accepted = active.path("smsAccepted").asInt();
+                    if (accepted == requested) {
+                        result.put("status", "passed").put("detail", "SMS aceptados: " + accepted + " de " + requested
+                                + ". Cierre pendiente de verificar. " + reason);
+                    }
                 }
             }
             try {
-                bridge.call(result.deepCopy().put("action", "finish").put("id", id), 10, event -> {});
+                var reconciled = bridge.call(result.deepCopy().put("action", "finish").put("id", id), 10, event -> {});
+                // La bitácora puede contener confirmaciones escritas antes de perder la salida del hijo.
+                if (validResult(reconciled)) result.setAll(reconciled);
             } catch (Panel.Problem unavailable) {
                 result.put("detail", result.path("detail").asText() + " No se pudo completar el archivo de bitácora.");
             }
@@ -193,11 +212,22 @@ final class Bench {
                     .put("finished", Instant.now().toString());
             if (result.path("log").isTextual()) active.put("log", result.get("log").textValue());
             if (result.path("cells").isArray()) active.set("cells", result.get("cells").deepCopy());
+            if (active.path("service").asText().equals("sms")) copySmsProgress(result, active);
             history.addFirst(active);
             if (result.path("status").asText().equals("passed")) hasSuccessfulTrials = true;
             if (history.size() > 20) history.removeLast();
             active = null;
-            acceptance = null;
+        }
+    }
+
+    private static boolean validResult(ObjectNode result) {
+        return Set.of("passed", "failed", "uncertain").contains(result.path("status").asText())
+                && result.path("detail").isTextual();
+    }
+
+    private static void copySmsProgress(ObjectNode source, ObjectNode target) {
+        for (String field : List.of("smsRequested", "smsAccepted", "smsIndex")) {
+            if (source.path(field).isIntegralNumber()) target.set(field, source.get(field));
         }
     }
 

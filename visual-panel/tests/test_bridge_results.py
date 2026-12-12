@@ -67,8 +67,9 @@ class ResultadosPuente(unittest.TestCase):
                           "inventario_usb": SimpleNamespace(puertos=lambda: [])}))
 
     def registrar(self, eventos, codigo=2):
-        with puente.RegistroPanel(self.carpeta, self.id, self.o) as log:
-            log.emitir("APERTURA", "Placa identificada.", id_ensayo=self.id, servicio="ping", red="actual")
+        opciones = puente.opciones({"servicio": "sms"}) if any(e == "ENVIO_SMS" for e, _ in eventos) else self.o
+        with puente.RegistroPanel(self.carpeta, self.id, opciones) as log:
+            log.emitir("APERTURA", "Placa identificada.", id_ensayo=self.id, servicio=opciones.servicio, red="actual")
             for evento, detalle in eventos:
                 log.emitir(evento, detalle)
             return log.terminar(codigo, "Fin del controlador.")
