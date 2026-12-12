@@ -167,6 +167,32 @@ class ConexionRechazada(Exception):
     """Fallo de admisión anterior al comienzo del ensayo."""
 
 
+def ocultar_datos_privados(detalle, opciones):
+    """Protege también mensajes de excepciones anteriores a crear la bitácora."""
+    for campo in PRIVADOS:
+        secreto = getattr(opciones, campo, "")
+        if secreto:
+            detalle = detalle.replace(secreto, "[omitido]")
+    detalle = re.sub(r'(?i)(AT\+CPIN=)[^\r\n]*', r'\1[omitido]', detalle)
+    detalle = re.sub(r'\+\d{7,15}\b', '[destino omitido]', detalle)
+    return proteger(detalle)
+
+
+def describir_fallo(error, etapa, opciones):
+    """Conserva el diagnóstico de E/S, sin publicar destinos ni credenciales."""
+    if isinstance(error, EnvioIncierto) and isinstance(error.__cause__, (OSError, KeyboardInterrupt)):
+        detalle = ("Envío incierto después de Ctrl-Z. " + describir_fallo(error.__cause__, etapa, opciones)
+                   + " Se cierra el puerto sin repetir el envío.")
+    elif isinstance(error, KeyboardInterrupt):
+        detalle = f"Ejecución interrumpida por el operador durante {etapa}."
+    elif isinstance(error, OSError):
+        detalle = (f"Fallo de entrada/salida durante {etapa} ({type(error).__name__}): "
+                   + (str(error) or "El sistema no proporcionó más detalle."))
+    else:
+        detalle = str(error)
+    return ocultar_datos_privados(detalle, opciones)
+
+
 def prueba_fisica(o, id_ensayo, *, detener=None):
     from configurador import puerto_at, seleccionar, sincronizar
     from inventario_usb import puertos
@@ -177,6 +203,11 @@ def prueba_fisica(o, id_ensayo, *, detener=None):
     previos = []
     codigo = 0
     celdas = None
+    fallo_principal = None
+    etapa_principal = None
+    ultima_orden = None
+    cierre_fallido = False
+    etapa = "la selección del puerto AT"
     es_monitor = o.servicio == "celdas"
     if es_monitor:
         detener = detener if detener is not None else threading.Event()
@@ -186,33 +217,56 @@ def prueba_fisica(o, id_ensayo, *, detener=None):
             if es_monitor and detener.is_set():
                 raise ConexionRechazada("Observación detenida antes de abrir el puerto.")
             nombre = seleccionar(puertos(), o.puerto)
+            etapa = "la apertura del puerto AT"
             with puerto_at(nombre, o.baudios) as puerto:
-                sincronizar(puerto)
-                at = TerminalAT(puerto, lambda e, d, **c: previos.append((e, d, c)))
-                identificar_modem(at)
-                if es_monitor and detener.is_set():
-                    raise ConexionRechazada("Observación detenida antes de iniciar el ensayo.")
                 try:
+                    def emitir(evento, detalle, **campos):
+                        nonlocal ultima_orden
+                        if evento == "TX":
+                            ultima_orden = detalle
+                        if log is None:
+                            previos.append((evento, detalle, campos))
+                        else:
+                            log.emitir(evento, detalle, **campos)
+
+                    etapa = "la sincronización del puerto AT"
+                    sincronizar(puerto)
+                    at = TerminalAT(puerto, emitir)
+                    etapa = "la identificación de la placa"
+                    identificar_modem(at)
+                    if es_monitor and detener.is_set():
+                        raise ConexionRechazada("Observación detenida antes de iniciar el ensayo.")
+                    etapa = "la creación de la bitácora"
                     log = recursos.enter_context(RegistroPanel(carpeta_panel(), id_ensayo, o))
-                except OSError as error:
-                    raise ConexionRechazada("Placa identificada. No se pudo crear la bitácora del ensayo.") from error
-                log.emitir("APERTURA", f"Placa SIMCom A7670 identificada en {nombre} a {o.baudios} bit/s.",
-                           id_ensayo=id_ensayo, servicio=o.servicio, red=o.red)
-                for evento, detalle, campos in previos:
-                    log.emitir(evento, detalle, **campos)
-                at.emitir = log.emitir
-                if es_monitor:
-                    detalle, celdas = observar_sesion(at, log, detener, fin)
-                else:
-                    detalle, _ = operar(at, o)
-        except (FalloPrueba, OSError, KeyboardInterrupt) as error:
+                    log.emitir("APERTURA", f"Placa SIMCom A7670 identificada en {nombre} a {o.baudios} bit/s.",
+                               id_ensayo=id_ensayo, servicio=o.servicio, red=o.red)
+                    for evento, detalle, campos in previos:
+                        log.emitir(evento, detalle, **campos)
+                    etapa = "la ejecución del ensayo"
+                    if es_monitor:
+                        detalle, celdas = observar_sesion(at, log, detener, fin)
+                    else:
+                        detalle, _ = operar(at, o)
+                except (FalloPrueba, OSError, KeyboardInterrupt, ConexionRechazada) as error:
+                    # __exit__ puede fallar también; conserva primero la causa del ensayo.
+                    fallo_principal, etapa_principal = error, etapa
+                    raise
+                finally:
+                    etapa = "el cierre del puerto"
+        except (FalloPrueba, OSError, KeyboardInterrupt, ConexionRechazada) as error:
+            original = fallo_principal if fallo_principal is not None else error
+            detalle = describir_fallo(original, etapa_principal or etapa, o)
+            cierre_fallido = etapa == "el cierre del puerto" and error is not fallo_principal
+            if error is not original:
+                detalle += " Además, " + describir_fallo(error, "el cierre del puerto", o)
+            if ultima_orden:
+                detalle += " Última orden enviada: " + ocultar_datos_privados(ultima_orden, o) + "."
             if log is None:
-                causa = str(error) if isinstance(error, FalloPrueba) else "Revisa el puerto AT, el cable USB y sus permisos."
-                causa = causa.replace("Consulta --list-ports.", "Conecta la placa y pulsa Buscar puertos.")
-                raise ConexionRechazada("No se pudo iniciar el ensayo. " + causa) from error
-            codigo = 3 if isinstance(error, EnvioIncierto) else 2
-            detalle = str(error) if isinstance(error, FalloPrueba) else "Se interrumpió la sesión o el cierre del puerto."
-        log.emitir("CIERRE", "Fin de la sesión del puerto serie.")
+                detalle = detalle.replace("Consulta --list-ports.", "Conecta la placa y pulsa Buscar puertos.")
+                raise ConexionRechazada("No se pudo iniciar el ensayo. " + detalle) from error
+            codigo = 3 if isinstance(original, EnvioIncierto) else 2
+        log.emitir("CIERRE", "No se pudo confirmar el cierre del puerto serie." if cierre_fallido
+                   else "Fin de la sesión del puerto serie.")
         resultado = log.terminar(codigo, detalle)
         if celdas is not None:
             resultado["cells"] = celdas

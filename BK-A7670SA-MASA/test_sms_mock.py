@@ -49,8 +49,8 @@ class PruebasSMS(unittest.TestCase):
         return TerminalAT(PuertoSMS(prompt, respuesta),
                           lambda *args, **kwargs: self.eventos.append((args, kwargs)))
 
-    def enviar(self, at):
-        return sms_mock.enviar_una_vez(at, self.destino, self.texto, espera_prompt=0.025, espera_envio=0.025)
+    def enviar(self, at, *, plazo=0.025):
+        return sms_mock.enviar_una_vez(at, self.destino, self.texto, espera_prompt=plazo, espera_envio=plazo)
 
     @contextlib.contextmanager
     def registro_simulado(self, cs, eps, *lecturas_radio):
@@ -76,6 +76,47 @@ class PruebasSMS(unittest.TestCase):
         self.assertEqual(self.enviar(at), 41)
         self.assertEqual(at.puerto.escrituras[1:], [self.texto.encode(), b"\x1a"])
         self.assertNotIn(self.destino, str(self.eventos))
+
+    def test_cmgs_admite_scts_y_conserva_variantes_previas(self):
+        for adicional in ('', ',A0b1', ',"A0b1"', ',"26/12/12,01:30:00-20"', ',"24/02/29,23:59:59+08"'):
+            with self.subTest(adicional=adicional):
+                respuesta = f"+CMGS: 41{adicional}"
+                at = self.terminal((respuesta + "\r\nOK\r\n").encode())
+                # Este caso comprueba el formato, no un vencimiento del reloj.
+                self.assertEqual(self.enviar(at, plazo=1), 41)
+                self.assertTrue(at.disponible)
+                self.assertEqual(at.puerto.escrituras.count(b"\x1a"), 1)
+                self.assertIn((("RX", respuesta), {}), self.eventos)
+
+    def test_scts_malformado_o_duplicado_no_confirma_ni_reintenta(self):
+        valido = '+CMGS: 41,"26/12/12,01:30:00-20"\r\n'
+        casos = [
+            '+CMGS: 41,"26/13/12,01:30:00-20"\r\n',
+            '+CMGS: 41,"26/02/30,01:30:00-20"\r\n',
+            '+CMGS: 41,"26/12/12,24:30:00-20"\r\n',
+            '+CMGS: 41,"26/12/12,01:30:00"\r\n',
+            '+CMGS: 41,"26/12/12,01:30:00-20\r\n',
+            '+CMGS: 256,"26/12/12,01:30:00-20"\r\n',
+            valido + valido,
+            valido + '+CMGS: 42,"26/12/12,01:30:00-20"\r\n',
+            valido + '+CMGS: 41,"fecha inválida"\r\n',
+        ]
+        for respuesta in casos:
+            with self.subTest(respuesta=respuesta):
+                at = self.terminal((respuesta + "OK\r\n").encode())
+                with self.assertRaisesRegex(sms_mock.EnvioIncierto, "malformada|inválida|fuera del intervalo|duplicada"):
+                    self.enviar(at, plazo=1)
+                self.assertFalse(at.disponible)
+                with self.assertRaisesRegex(FalloPrueba, "sincronizada"):
+                    self.enviar(at)
+                self.assertEqual(at.puerto.escrituras.count(b"\x1a"), 1)
+
+    def test_scts_sin_ok_no_confirma_envio(self):
+        at = self.terminal(b'+CMGS: 41,"26/12/12,01:30:00-20"\r\n')
+        with self.assertRaises(sms_mock.EnvioIncierto):
+            self.enviar(at)
+        self.assertFalse(at.disponible)
+        self.assertEqual(at.puerto.escrituras.count(b"\x1a"), 1)
 
     def test_cms_error_antes_y_despues_de_ctrl_z(self):
         for prompt, salida, confirmaciones in [(b"\r\n+CMS ERROR: 310\r\n", b"", 0),

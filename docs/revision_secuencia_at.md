@@ -16,6 +16,14 @@ La siguiente prueba HTTP pasó la comprobación de la SIM y confirmó el perfil 
 
 ## Defectos corregidos
 
+### Verificación posterior: 12 de diciembre de 2026
+
+Tras una nueva desconexión física de 10 s y espera de arranque de 20 s, se recuperó la respuesta AT. El firmware A131B03A7670M6C_M confirmó SIM READY, LTE Online, registro en roaming (CEREG=5), attach y CID 1 activos con el APN m2m.business. La prueba `884e247e-0641-4f76-ae94-30a805877630` terminó correctamente a las 00:09, hora de Bogotá: `+HTTPACTION: 0,204,0`. Queda confirmada la salida HTTP a Internet en esa sesión. La causa del silencio USB anterior sigue sin determinarse.
+
+El [informe de diagnóstico y verificación](diagnostico_usb_brco_2026-12-12.md) distingue el error local de teléfono, la selección de interfaces USB y la evidencia de conexión móvil.
+
+### Cambios de la revisión inicial
+
 1. **Preparación de radio dependiente de una notificación espontánea.** CFUN=1 exigía también una URC CPIN READY. Ahora se espera el terminal de CFUN, se verifica CFUN? y se consulta CPIN? dentro de una ventana conjunta de 45 s. NOT READY y el terminal explícito SIM busy (CME 14) permiten nuevas consultas CPIN dentro de ese mismo plazo. PIN/PUK, respuestas ambiguas, timeout y otros errores detienen la preparación. La orden de cambio de radio se envía una vez.
 2. **Estados transitorios de datos tratados como resultado definitivo.** El recorrido IP actual comparte el plazo configurado entre registro, attach, contexto e IPv4. Se consultan estados pendientes hasta obtener coherencia o agotar el plazo. Un rechazo actual queda registrado; no habilita tráfico. Antes de transmitir se vuelve a comprobar el registro. La comprobación posterior al tráfico conserva el fallo ante pérdida de servicio.
 3. **Identidad actual inválida presentada como celda identificada.** Se conserva Operation Mode. Una respuesta CPSI fuera de Online o sin PLMN/identificadores válidos no produce esa fila. El valor cero por sí solo no se considera inválido. Las mediciones parciales de vecinas siguen disponibles y la respuesta original permanece en la bitácora.

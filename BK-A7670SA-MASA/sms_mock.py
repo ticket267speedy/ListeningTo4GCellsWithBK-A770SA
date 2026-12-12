@@ -1,5 +1,6 @@
 """Vista previa y envío de un único SMS de telemetría simulada desde el BK-A7670SA-MASA."""
 
+from datetime import datetime
 import re
 import time
 
@@ -34,6 +35,25 @@ def siguiente(at, limite, *, prompt=False):
         at.emitir("RX", linea)
         raise RechazoSMS(f"El módem rechazó el SMS ({linea}).")
     return linea
+
+
+def referencia_cmgs(linea):
+    """Lee MR y el SCTS opcional de TS 27.005 §3.5.1; conserva la variante hexadecimal."""
+    resultado = re.fullmatch(r'\+CMGS:\s*([0-9]{1,3})(?:\s*,\s*(?:"([^"]+)"|([0-9a-fA-F]+)))?', linea)
+    if resultado is None or int(resultado[1]) > 255:
+        raise FalloPrueba("Respuesta CMGS malformada o referencia fuera del intervalo 0–255.")
+    adicional = resultado[2] or resultado[3]
+    if adicional and not re.fullmatch(r"[0-9a-fA-F]+", adicional):
+        # SCTS es "yy/MM/dd,hh:mm:ss±zz"; zz expresa cuartos de hora.
+        sello = re.fullmatch(r"([0-9]{2})/([0-9]{2})/([0-9]{2}),([0-9]{2}):([0-9]{2}):([0-9]{2})[+-][0-9]{2}", adicional)
+        if sello is None:
+            raise FalloPrueba("La marca de tiempo SCTS de CMGS está malformada.")
+        try:
+            anio, mes, dia, hora, minuto, segundo = map(int, sello.groups())
+            datetime(2000 + anio, mes, dia, hora, minuto, segundo)
+        except ValueError as error:
+            raise FalloPrueba("La marca de tiempo SCTS de CMGS contiene una fecha u hora inválida.") from error
+    return int(resultado[1])
 
 
 def enviar_una_vez(at, destino, texto, *, espera_prompt=10, espera_envio=60):
@@ -85,13 +105,12 @@ def enviar_una_vez(at, destino, texto, *, espera_prompt=10, espera_envio=60):
                     raise FalloPrueba("Llegó OK sin referencia de envío.")
                 at.disponible = True
                 return referencia
-            resultado = re.fullmatch(r'\+CMGS:\s*(\d{1,3})(?:\s*,\s*"?[0-9a-fA-F]+"?)?', linea)
-            if resultado:
-                valor = int(resultado[1])
-                if referencia is not None or valor > 255:
-                    raise FalloPrueba("Referencia CMGS duplicada o fuera del intervalo 0–255.")
+            if linea.startswith("+CMGS:"):
+                valor = referencia_cmgs(linea)
+                if referencia is not None:
+                    raise FalloPrueba("Referencia CMGS duplicada.")
                 referencia = valor
-                at.emitir("RX", f"+CMGS: {valor}")
+                at.emitir("RX", linea)
     except RechazoSMS:
         raise
     except (FalloPrueba, OSError, KeyboardInterrupt) as error:

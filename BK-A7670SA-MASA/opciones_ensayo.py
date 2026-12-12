@@ -60,9 +60,9 @@ def validar_opciones(o, *, servicios=("sms", "ping", "http")):
         raise ValueError("BITACORAS debe indicar una carpeta válida.")
     o.bitacoras = Path(__file__).resolve().parent / o.bitacoras
     if not isinstance(o.destino_sms, str) or (o.destino_sms and not re.fullmatch(r"\+[1-9][0-9]{1,14}", o.destino_sms)):
-        raise ValueError("DESTINO_SMS debe estar vacío o usar el formato internacional E.164 con +.")
+        raise ValueError("El teléfono para SMS debe incluir +, código de país y número, sin espacios ni paréntesis. Para un celular de Perú: +51 seguido de sus 9 dígitos. Corrige el destino antes de preparar el ensayo; aún no se abrió el puerto.")
     if o.ejecutar and o.servicio == "sms" and not o.destino_sms:
-        raise ValueError("El envío requiere DESTINO_SMS o --destino con el número autorizado.")
+        raise ValueError("Falta el teléfono autorizado para el SMS. Indica el país y el número antes de ejecutar; por terminal usa --destino con el número internacional completo.")
 
     etiqueta = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     if not isinstance(o.apn_personalizado, str) or len(o.apn_personalizado) > 100 or (

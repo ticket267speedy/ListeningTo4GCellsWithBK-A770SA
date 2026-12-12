@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {agruparEventos, describirComando, etiquetaRespuesta, observacion} from "./eventos.mjs";
+import {paisesSms, separarNumeroSms, componerNumeroSms, validarNumeroSms, puertosAtDisponibles} from "./numero_sms.mjs";
 import logo from "./ohm.png";
 import "./panel.css";
 
@@ -42,7 +43,48 @@ function Choice({title, items, value, onChange}) {
     </select></label>;
 }
 
-function Fields({opts, change, ports, refresh, portInfo, baudRates}) {
+function SmsDestination({campos, change, attempted}) {
+  const validacion = validarNumeroSms(campos);
+  const showErrors = attempted || !!campos.numero;
+  const otro = campos.pais === "OTRO";
+  const help = campos.pais === "PE" ? "Celular peruano: 9 dígitos, sin código de ciudad."
+    : campos.pais === "BR" ? "Brasil: escribe juntos el DDD de 2 dígitos y el celular de 9 dígitos."
+    : campos.pais === "NANP" ? "Escribe juntos el código de área de 3 dígitos y el número local de 7. El área no equivale necesariamente a un estado."
+    : "Incluye +, código de país y número nacional. No agregues el prefijo de salida 00.";
+  function paste(e) {
+    const text = e.clipboardData.getData("text").trim();
+    if (text.startsWith("+")) { e.preventDefault(); change(separarNumeroSms(text)); }
+  }
+  function chooseCountry(pais) {
+    if (pais === "OTRO") change({pais, numero: componerNumeroSms(campos)});
+    else if (campos.pais === "OTRO") {
+      const parsed = separarNumeroSms(campos.numero);
+      change(parsed.pais === pais ? parsed : {pais, numero: campos.numero});
+    } else change({...campos, pais});
+  }
+  const errorFor = key => showErrors && validacion.errores[key];
+  return <div className="sms-destination wide">
+    <div className="phone-fields">
+      <Choice title="País del destinatario" items={paisesSms} value={campos.pais} onChange={chooseCountry}/>
+      <label className="field"><span>{otro ? "Número internacional completo" : campos.pais === "BR" ? "Celular con DDD"
+        : campos.pais === "NANP" ? "Teléfono con código de área" : "Número de celular"}</span>
+        <input type="tel" inputMode="tel" autoComplete="off" value={campos.numero} onPaste={paste}
+          placeholder={otro ? "+ y número completo" : campos.pais === "BR" ? "(11) 91234-5678"
+            : campos.pais === "NANP" ? "(202) 555-0123" : "987 654 321"}
+          aria-invalid={!!errorFor("numero")} aria-describedby="sms-help sms-errors"
+          onChange={e => change({...campos,numero:e.target.value})}/>
+      </label>
+    </div>
+    <p className="hint" id="sms-help">{help} Puedes pegar un número completo que empiece con + para reconocer su país automáticamente.</p>
+    {showErrors && !validacion.valido && <div className="field-error" id="sms-errors" role="status">
+      {Object.entries(validacion.errores).map(([key,message]) => <p key={key}>{message}</p>)}
+    </div>}
+    {validacion.valido && <p className="phone-result">Destino que recibirá el SMS: <strong>{validacion.e164}</strong></p>}
+    <p className="hint">Preparar la vista previa no envía el mensaje. El envío requiere pulsar Ejecutar una vez en la placa.</p>
+  </div>;
+}
+
+function Fields({opts, change, ports, portsLoaded, refresh, portInfo, baudRates, phone, changePhone, phoneAttempted}) {
   const cells = opts.servicio === "celdas";
   const select = (key, title, items) => <Choice title={title} items={items} value={opts[key]} onChange={val => change(key,val)}/>;
   const input = (key, title, props={}) => <Field title={title} value={opts[key] ?? ""} autoComplete="off" {...props}
@@ -60,8 +102,10 @@ function Fields({opts, change, ports, refresh, portInfo, baudRates}) {
         <div className="wide port-line"><label className="field"><span>Puerto AT</span>
           <select value={opts.puerto ?? ""} onChange={e => change("puerto", e.target.value || null)}>
             <option value="">Detectar un único puerto AT</option>
-            {opts.puerto && !ports.some(p => p.puerto === opts.puerto) && <option>{opts.puerto}</option>}
-            {ports.map(p => <option key={p.puerto} value={p.puerto} disabled={!p.candidato_at}>{p.puerto} · {p.descripcion}</option>)}
+            {opts.puerto && !ports.some(p => p.puerto === opts.puerto) && <option value={opts.puerto} disabled>
+              {opts.puerto} · {portsLoaded ? "no disponible en el inventario" : "pendiente de búsqueda"}
+            </option>}
+            {ports.map(p => <option key={p.puerto} value={p.puerto}>{p.puerto} · {p.descripcion}</option>)}
           </select></label><button className="light" type="button" onClick={refresh}>Buscar puertos</button>
         </div>
         {portInfo && <p className="hint wide" role="status">{portInfo}</p>}
@@ -69,7 +113,7 @@ function Fields({opts, change, ports, refresh, portInfo, baudRates}) {
     </div>
     {opts.servicio === "sms" && <div className="group"><h3>Mensaje de prueba</h3>
       <div className="fields">
-        {input("destino_sms","Número autorizado",{type:"tel",placeholder:"+ · Código de país y número"})}
+        <SmsDestination campos={phone} change={changePhone} attempted={phoneAttempted}/>
         {select("tipo_demo","Tipo de muestra",{telemetria:"Telemetría",contador:"Contador",texto:"Texto"})}
         {num("secuencia","Secuencia",1)}
         {opts.tipo_demo === "texto" && input("texto_demo","Texto de la muestra",{required:true})}
@@ -316,9 +360,13 @@ function App() {
   const [preview, setPreview] = useState(null);
   const [action, setAction] = useState("");
   const [error, setError] = useState("");
+  const [preparationError, setPreparationError] = useState(false);
   const [online, setOnline] = useState(false);
   const [ports, setPorts] = useState([]);
+  const [portsLoaded, setPortsLoaded] = useState(false);
   const [portInfo, setPortInfo] = useState("");
+  const [phone, setPhone] = useState(() => separarNumeroSms());
+  const [phoneAttempted, setPhoneAttempted] = useState(false);
   const [stoppingId, setStoppingId] = useState(null);
   const stopLock = useRef(null);
   const lock = useRef(false);
@@ -359,12 +407,14 @@ function App() {
       const data = await api("defaults");
       setBaudRates(data.baudRates);
       setOpts(data.options);
+      setPhone(separarNumeroSms(data.options.destino_sms));
+      setPhoneAttempted(false);
     }
     catch (e) { setError(e.message); }
   }, []);
   useEffect(() => { loadOptions(); }, [loadOptions]);
 
-  function invalidate() { revision.current++; setPreview(null); setError(""); }
+  function invalidate() { revision.current++; setPreview(null); setError(""); setPreparationError(false); }
   function change(key, value) {
     invalidate();
     setOpts(prev => {
@@ -377,31 +427,58 @@ function App() {
     });
   }
 
-  async function listPorts() {
+  function changePhone(campos) {
+    invalidate();
+    setPhone(campos);
+    setOpts(prev => ({...prev, destino_sms: componerNumeroSms(campos)}));
+  }
+
+  const listPorts = useCallback(async () => {
     setPortInfo("Buscando puertos…");
     try {
-      const data = (await api("ports")).ports;
+      const data = puertosAtDisponibles((await api("ports")).ports);
       setPorts(data);
-      setPortInfo(data.some(p => p.candidato_at) ? "Inventario actualizado." : "Sin puertos AT SIMCom identificados.");
+      setPortsLoaded(true);
+      setPortInfo(data.length ? `${data.length} ${data.length === 1 ? "puerto AT identificado" : "puertos AT identificados"}. La respuesta de la placa se comprueba al ejecutar.`
+        : "No hay puertos AT SIMCom en el inventario. Conecta la placa y vuelve a buscar.");
     } catch (e) { setPortInfo(e.message); }
-  }
+  }, []);
+  useEffect(() => { listPorts(); }, [listPorts]);
 
   async function prepare(e) {
     e.preventDefault();
     if (lock.current) return;
+    setPreparationError(false);
+    if (opts.servicio === "sms") {
+      setPhoneAttempted(true);
+      if (!validarNumeroSms(phone).valido) {
+        setPreview(null);
+        setPreparationError(true);
+        setError("Revisa el destinatario en Mensaje de prueba. No se abrió el puerto ni se envió un SMS.");
+        return;
+      }
+    }
+    if (portsLoaded && opts.puerto && !ports.some(p => p.puerto === opts.puerto)) {
+      setPreview(null);
+      setPreparationError(true);
+      setError("El puerto seleccionado ya no aparece como AT de SIMCom. Pulsa Buscar puertos y elige uno del inventario. No se inició el ensayo.");
+      return;
+    }
     lock.current = true; setAction("preview"); setError(""); setPreview(null);
     const current = ++revision.current;
     try {
       const options = opts.servicio === "celdas"
-        ? {servicio: "celdas", red: "actual", puerto: opts.puerto, baudios: opts.baudios} : opts;
+        ? {servicio: "celdas", red: "actual", puerto: opts.puerto, baudios: opts.baudios}
+        : {...opts, destino_sms: opts.servicio === "sms" ? validarNumeroSms(phone).e164 : ""};
       const result = await api("preview",{options});
       if (current === revision.current) setPreview(result);
-    } catch (e) { if (current === revision.current) setError(e.message); }
+    } catch (e) { if (current === revision.current) { setError(e.message); setPreparationError(true); } }
     finally { lock.current = false; setAction(""); }
   }
 
   async function run() {
     if (lock.current || !preview?.token || state.active) return;
+    setPreparationError(false);
     lock.current = true; setAction("run"); setError("");
     const token = preview.token;
     setPreview(null);
@@ -460,7 +537,8 @@ function App() {
         <fieldset disabled={!!action || !!state.active}><div className="service-choice">
           <Choice title="Servicio" value={opts.servicio} items={services} onChange={v => change("servicio",v)}/>
         </div>
-        <Fields opts={opts} change={change} ports={ports} refresh={listPorts} portInfo={portInfo} baudRates={baudRates}/>
+        <Fields opts={opts} change={change} ports={ports} portsLoaded={portsLoaded} refresh={listPorts} portInfo={portInfo} baudRates={baudRates}
+          phone={phone} changePhone={changePhone} phoneAttempted={phoneAttempted}/>
         <button className="primary" disabled={!online} type="submit">{action === "preview" ? "Validando…" : "Preparar vista previa"}</button>
         </fieldset></form> : <button className="light" onClick={loadOptions}>Cargar configuración</button>}
     </section><aside>
@@ -473,6 +551,7 @@ function App() {
           <p className="empty">Prepara la vista previa para revisar la operación y habilitar su ejecución.</p>}
       </section>
       <section className="card session-summary"><h2>{state.active ? "Ensayo activo" : current ? "Último ensayo" : "Estado del ensayo"}</h2>
+        {!state.active && current && preparationError && <p className="hint previous-trial">Este resultado corresponde al ensayo anterior. El formulario actual aún no inició otro ensayo.</p>}
         {activeCells && <div className="stop-control">
           <button type="button" className="stop" disabled={stopping || !online} onClick={stopObservation}>Detener observación</button>
           {stopping && <p className="hint" role="status">Deteniendo: termina la lectura pendiente.</p>}

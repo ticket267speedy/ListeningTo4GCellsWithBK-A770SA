@@ -139,6 +139,114 @@ class PreparacionDatos(unittest.TestCase):
         self.assertIn("LTE (4G)", self.ejecutar(at, espera=6))
         self.assertEqual(self.reloj.ahora, 5)
 
+    def test_sin_servicio_consulta_rechazo_del_dominio_solicitado(self):
+        for seleccion, dominio in [("lte", "CEREG"), ("gsm", "CGREG")]:
+            with self.subTest(seleccion=seleccion):
+                at = self.modem(respuestas={
+                    "AT+CPSI?": ["+CPSI: NO SERVICE,Online"],
+                    "AT+COPS?": ["+COPS: 0"],
+                    f"AT+{dominio}?": [f"+{dominio}: 0,3"],
+                })
+                inicio = self.reloj.ahora
+                with self.assertRaisesRegex(FalloPrueba, f"{dominio}=3"):
+                    preparar_datos(at, seleccion, 6)
+                self.assertEqual(self.reloj.ahora - inicio, 6)
+                registros = [c for c in at.emitir.call_args_list if c.args[0] == "REGISTRO"]
+                self.assertEqual([c.kwargs["dominio"] for c in registros], [dominio, dominio])
+                self.assertTrue(all("rechazó" in c.args[1] for c in registros))
+                at.emitir.assert_any_call("RX", f"+{dominio}: 0,3")
+                self.assertNotIn("AT+CGATT?", at.puerto.enviadas)
+                self.assertFalse(any(c.startswith(("AT+CEREG=", "AT+CGREG=", "AT+CNMP=", "AT+CFUN=", "AT+CGDCONT="))
+                                     for c in at.puerto.enviadas))
+                self.sin_trafico(at)
+
+    def test_sin_tecnologia_auto_y_actual_observan_ambos_dominios(self):
+        for seleccion in ("auto", "actual"):
+            with self.subTest(seleccion=seleccion):
+                at = self.modem(respuestas={
+                    "AT+CPSI?": ["+CPSI: NO SERVICE,Online"],
+                    "AT+CEREG?": ["+CEREG: 0,3"],
+                    "AT+CGREG?": ["+CGREG: 0,0"],
+                })
+                with self.assertRaisesRegex(FalloPrueba, "CEREG=3, CGREG=0"):
+                    preparar_datos(at, seleccion, 1)
+                self.assertEqual(at.puerto.enviadas.count("AT+CEREG?"), 1)
+                self.assertEqual(at.puerto.enviadas.count("AT+CGREG?"), 1)
+                self.assertNotIn("AT+CGATT?", at.puerto.enviadas)
+                self.sin_trafico(at)
+
+    def test_radio_pendiente_con_tecnologia_observada_consulta_su_dominio(self):
+        casos = [("actual", "GSM", "Offline", "+COPS: 0", "CGREG"),
+                 ("auto", "LTE", "Online", "+COPS: 0", "CEREG"),
+                 ("auto", "LTE", "Online", '+COPS: 0,2,"00101",3', "CEREG")]
+        for seleccion, rat, modo, operador, dominio in casos:
+            with self.subTest(seleccion=seleccion, rat=rat, modo=modo, operador=operador):
+                at = self.modem(respuestas={
+                    "AT+CPSI?": [f"+CPSI: {rat},{modo}"],
+                    "AT+COPS?": [operador],
+                    f"AT+{dominio}?": [f"+{dominio}: 0,3"],
+                })
+                with self.assertRaisesRegex(FalloPrueba, f"{dominio}=3"):
+                    preparar_datos(at, seleccion, 1)
+                consultas = [c for c in at.puerto.enviadas if c in ("AT+CEREG?", "AT+CGREG?")]
+                self.assertEqual(consultas, [f"AT+{dominio}?"])
+                self.sin_trafico(at)
+
+    def test_registro_positivo_con_sin_servicio_no_habilita_datos(self):
+        for estado in (1, 5):
+            with self.subTest(estado=estado):
+                at = self.modem(respuestas={
+                    "AT+CPSI?": ["+CPSI: NO SERVICE,Online"],
+                    "AT+CEREG?": [f"+CEREG: 0,{estado}"],
+                })
+                with self.assertRaisesRegex(FalloPrueba, f"CEREG={estado}"):
+                    self.ejecutar(at, espera=1)
+                self.assertNotIn("AT+CGATT?", at.puerto.enviadas)
+                self.sin_trafico(at)
+
+    def test_diagnostico_sin_servicio_no_extiende_deadline_para_segundo_dominio(self):
+        at = self.modem(respuestas={"AT+CPSI?": ["+CPSI: NO SERVICE,Online"]})
+        original = at.orden
+        presupuestos = []
+
+        def orden(comando, *args, **kwargs):
+            presupuestos.append((comando, self.reloj.ahora, kwargs.get("segundos", 10)))
+            resultado = original(comando, *args, **kwargs)
+            self.reloj.sleep(1)
+            return resultado
+
+        at.orden = orden
+        with self.assertRaisesRegex(FalloPrueba, "ventana"):
+            preparar_datos(at, "actual", 4)
+        self.assertEqual(self.reloj.ahora, 4)
+        self.assertEqual(presupuestos[-1], ("AT+CEREG?", 3, 1))
+        self.assertNotIn("AT+CGREG?", at.puerto.enviadas)
+        self.sin_trafico(at)
+
+    def test_error_de_consulta_sin_servicio_detiene_la_sesion(self):
+        for dominio, respuesta in [("CEREG", "ERROR"), ("CGREG", "ERROR"),
+                                    ("CEREG", "+CEREG: 0,malformado")]:
+            with self.subTest(dominio=dominio, respuesta=respuesta):
+                at = self.modem(respuestas={
+                    "AT+CPSI?": ["+CPSI: NO SERVICE,Online"],
+                    f"AT+{dominio}?": [respuesta],
+                })
+                with self.assertRaises(FalloPrueba):
+                    preparar_datos(at, "actual", 6)
+                self.assertEqual(at.puerto.enviadas.count(f"AT+{dominio}?"), 1)
+                self.assertFalse(at.disponible)
+                self.sin_trafico(at)
+        self.assertEqual(self.reloj.ahora, 0)
+
+    def test_flujo_compatible_no_duplica_consultas_de_registro(self):
+        at = self.modem()
+        self.assertIn("LTE (4G)", self.ejecutar(at))
+        # Una al preparar, otra tras el contexto y la última después del GET.
+        self.assertEqual(at.puerto.enviadas.count("AT+CEREG?"), 3)
+        self.assertNotIn("AT+CGREG?", at.puerto.enviadas)
+        self.assertEqual(at.puerto.enviadas.count("AT+HTTPACTION=0"), 1)
+        self.assertEqual(self.reloj.ahora, 0)
+
     def test_registro_perdido_durante_contexto_no_usa_lectura_anterior(self):
         at = self.modem(respuestas={"AT+CEREG?": ["+CEREG: 0,1", "+CEREG: 0,3"]})
         with self.assertRaisesRegex(FalloPrueba, "CEREG=3"):
@@ -207,24 +315,27 @@ class PreparacionDatos(unittest.TestCase):
         self.assertEqual(at.puerto.enviadas.count("AT+HTTPACTION=0"), 1)
         self.assertEqual(self.reloj.ahora, 0)
 
-    def test_timeout_contexto_no_se_reintenta(self):
-        at = self.modem()
-        responder = at.puerto.responder
-        at.puerto.responder = lambda orden: "" if orden == "AT+CGATT?" else responder(orden)
-        leer = at.puerto.read
+    def test_timeout_contexto_o_diagnostico_no_se_reintenta(self):
+        for consulta, respuestas in [("CGATT", {}), ("CEREG", {"AT+CPSI?": ["+CPSI: NO SERVICE,Online"]})]:
+            with self.subTest(consulta=consulta):
+                at = self.modem(respuestas=respuestas)
+                responder = at.puerto.responder
+                at.puerto.responder = lambda orden: "" if orden == f"AT+{consulta}?" else responder(orden)
+                leer = at.puerto.read
 
-        def leer_con_reloj(cantidad):
-            if not at.puerto.buffer:
-                self.reloj.sleep(1)
-            return leer(cantidad)
+                def leer_con_reloj(cantidad):
+                    if not at.puerto.buffer:
+                        self.reloj.sleep(1)
+                    return leer(cantidad)
 
-        at.puerto.read = leer_con_reloj
-        with self.assertRaisesRegex(FalloPrueba, "CGATT.*agotó 6 s"):
-            self.ejecutar(at, espera=6)
-        self.assertEqual(self.reloj.ahora, 6)
-        self.assertEqual(at.puerto.enviadas.count("AT+CGATT?"), 1)
-        self.assertFalse(at.disponible)
-        self.sin_trafico(at)
+                at.puerto.read = leer_con_reloj
+                inicio = self.reloj.ahora
+                with self.assertRaisesRegex(FalloPrueba, f"{consulta}.*agotó 6 s"):
+                    self.ejecutar(at, espera=6)
+                self.assertEqual(self.reloj.ahora - inicio, 6)
+                self.assertEqual(at.puerto.enviadas.count(f"AT+{consulta}?"), 1)
+                self.assertFalse(at.disponible)
+                self.sin_trafico(at)
 
     def test_rechazo_o_perdida_despues_del_trafico_falla_inmediatamente(self):
         for estado in (0, 3):

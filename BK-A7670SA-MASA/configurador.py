@@ -77,9 +77,9 @@ def seleccionar(lista, solicitado):
     if solicitado:
         candidatos = [p for p in candidatos if p.casefold() == solicitado.casefold()]
     if not candidatos:
-        raise FalloPrueba("Falta un puerto serie etiquetado AT de SIMCom. Consulta --list-ports.")
+        raise FalloPrueba("No se detectó un puerto AT SIMCom compatible con la selección. Actualiza el inventario de puertos y revisa la conexión USB de la placa.")
     if len(candidatos) > 1:
-        raise FalloPrueba(f"Hay varios puertos AT candidatos: {', '.join(candidatos)}. Selecciona --puerto.")
+        raise FalloPrueba(f"Hay varios puertos AT candidatos: {', '.join(candidatos)}. Selecciona el puerto de la placa que deseas probar.")
     return candidatos[0]
 
 

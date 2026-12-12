@@ -12,6 +12,14 @@ from terminal_at import FalloPrueba
 # Campos de CPSI documentados en A76XX AT Command Manual V1.09, sección 4.2.9.
 MODOS_SISTEMA = {"no service", "gsm", "wcdma", "lte"}
 MODOS_OPERACION = {"unknown", "online", "offline", "factory test mode", "reset", "low power mode", "flight mode"}
+ESTADOS_REGISTRO = {
+    0: "Sin registro y sin búsqueda de red en curso.",
+    1: "Registrado en la red propia.",
+    2: "Sin registro; el módem está buscando una red.",
+    3: "La red rechazó el registro en esta lectura.",
+    4: "El módem informa un estado de registro desconocido.",
+    5: "Registrado en otra red mediante roaming.",
+}
 
 
 class PreparacionPendiente(FalloPrueba):
@@ -31,6 +39,15 @@ def plazo_restante(limite):
     return min(10, restante)
 
 
+def consultar_registro_paquetes(at, nombre, limite):
+    # Sólo consulta: no cambia el modo de notificaciones CEREG/CGREG.
+    estado = int(campos(at.dato(f"AT+{nombre}?", REGISTRO.replace("CEREG", nombre),
+                               segundos=plazo_restante(limite)))[1])
+    descripcion = ESTADOS_REGISTRO.get(estado, "Este estado no confirma el registro de datos requerido por el ensayo.")
+    at.emitir("REGISTRO", f"{nombre}={estado}. {descripcion}", dominio=nombre, estado=estado)
+    return estado
+
+
 def red_registrada(at, seleccion, limite, *, permitir_pendiente=False):
     sistema, operador = radio(at, limite=limite)
     if (len(sistema) < 2 or sistema[0].lower() not in MODOS_SISTEMA
@@ -43,24 +60,34 @@ def red_registrada(at, seleccion, limite, *, permitir_pendiente=False):
         at.disponible = False
         raise FalloPrueba("COPS contiene un modo, formato o acceso malformado.")
     tecnologia = sistema[0].lower()
+    pendiente = None
     if tecnologia not in ("gsm", "lte") or sistema[1].lower() != "online":
+        pendiente = "La radio todavía no confirma GSM o LTE en línea."
+    elif seleccion in ("gsm", "lte") and seleccion != tecnologia:
+        pendiente = f"La radio informa {tecnologia}; se espera la selección {seleccion}."
+    else:
+        acceso = ("7",) if tecnologia == "lte" else ("0", "1", "3")
+        if len(operador) < 4 or not operador[2] or operador[3] not in acceso:
+            pendiente = f"El operador todavía no confirma un acceso compatible con {tecnologia}."
+    if pendiente:
         if permitir_pendiente:
-            raise PreparacionPendiente("La radio todavía no confirma GSM o LTE en línea.")
-        return None
-    if seleccion in ("gsm", "lte") and seleccion != tecnologia:
-        if permitir_pendiente:
-            raise PreparacionPendiente(f"La radio informa {tecnologia}; se espera la selección {seleccion}.")
-        return None
-    acceso = ("7",) if tecnologia == "lte" else ("0", "1", "3")
-    if len(operador) < 4 or not operador[2] or operador[3] not in acceso:
-        if permitir_pendiente:
-            raise PreparacionPendiente(f"El operador todavía no confirma un acceso compatible con {tecnologia}.")
+            # NO SERVICE no permite deducir si la red está buscando o rechazó
+            # el registro. Observa el dominio solicitado, o el de la radio;
+            # sin una tecnología identificada, consulta ambos dentro del plazo.
+            referencia = seleccion if seleccion in ("gsm", "lte") else tecnologia
+            if referencia == "lte":
+                nombres = ("CEREG",)
+            elif referencia in ("gsm", "wcdma"):
+                nombres = ("CGREG",)
+            else:
+                nombres = ("CEREG", "CGREG")
+            estados = [f"{nombre}={consultar_registro_paquetes(at, nombre, limite)}" for nombre in nombres]
+            # Un registro positivo aislado no reemplaza CPSI/COPS compatibles.
+            raise PreparacionPendiente(f"{pendiente} Registro consultado: {', '.join(estados)}.")
         return None
     # CGREG es el registro de paquetes GPRS/EDGE. CEREG observa EPS en LTE.
     nombre = "CEREG" if tecnologia == "lte" else "CGREG"
-    estado = int(campos(at.dato(f"AT+{nombre}?", REGISTRO.replace("CEREG", nombre),
-                               segundos=plazo_restante(limite)))[1])
-    at.emitir("REGISTRO", f"{nombre}={estado}.", dominio=nombre, estado=estado)
+    estado = consultar_registro_paquetes(at, nombre, limite)
     if estado in (1, 5):
         return tecnologia
     if permitir_pendiente:

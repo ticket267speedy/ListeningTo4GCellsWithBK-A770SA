@@ -28,8 +28,8 @@ La opción `--port 8766` permite cambiar de puerto. Java encuentra el puente Pyt
 
 ## Preparar y ejecutar
 
-1. Elige un servicio. Para SMS indica el número autorizado en formato internacional y el tipo de muestra. Para ping o HTTP selecciona el perfil de la SIM y un destino accesible desde su APN. La **Observación de celdas** conserva la preferencia de radio actual.
-2. Pulsa **Buscar puertos** para consultar el inventario USB. La opción automática requiere un único puerto etiquetado como AT de SIMCom.
+1. Elige un servicio. Para SMS selecciona el país y escribe el teléfono en un único campo que adapta su ejemplo y validación: celular de 9 dígitos en Perú, DDD y celular juntos en Brasil, área y número local juntos para +1. También puedes pegar el número internacional completo. Revisa el destino compuesto y el tipo de muestra. Para ping o HTTP selecciona el perfil de la SIM y un destino accesible desde su APN. La **Observación de celdas** conserva la preferencia de radio actual.
+2. Pulsa **Buscar puertos** para consultar el inventario USB. El selector muestra sólo interfaces AT identificadas de SIMCom; omite Diagnostics y NMEA. La opción automática requiere un único candidato AT. Detectar el puerto no garantiza que responda; eso se comprueba al ejecutar.
 3. Pulsa **Preparar vista previa**. El panel valida la configuración con el puerto cerrado. Al editar un campo debes preparar una nueva vista previa.
 4. Pulsa **Ejecutar una vez en la placa** para SMS, ping o HTTP, o **Iniciar observación** para el monitor de celdas. El panel reserva la placa, abre y sincroniza el puerto y comprueba fabricante, modelo A7670 y revisión mediante consultas AT. La admisión y el servicio utilizan la misma conexión serie.
 5. La página de Pruebas muestra el avance, la última lectura y el control de parada. Al terminar, abre el detalle en el historial: allí se conservan el selector de lecturas, la tabla de celdas y los eventos agrupados por etapa. Cada comando incluye su significado y sus respuestas; los avisos espontáneos se presentan por separado. La aceptación de un SMS por la red requiere una referencia del módem y su confirmación. La recepción en el teléfono se comprueba por separado.
@@ -57,7 +57,9 @@ Desde la raíz del repositorio, después de compilar el JAR, ejecuta las comprob
 ```bash
 .venv/Scripts/python.exe -B -m unittest discover -s BK-A7670SA-MASA -v
 .venv/Scripts/python.exe -B -m unittest discover -s visual-panel/tests -v
-node --test visual-panel/tests/eventos.test.mjs
+node --test visual-panel/tests/*.test.mjs
 ```
 
 [Procedimiento del ensayo y criterios de verificación](../docs/diagramas/guia_testing_brco.md)
+
+[Diagnóstico USB y verificación LTE/HTTP con BRCO, 12 de diciembre](../docs/diagnostico_usb_brco_2026-12-12.md)
